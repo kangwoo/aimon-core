@@ -58,7 +58,7 @@ import at.aimon.core.tools.ExecutionEnvironmentAccess;
  *     &#64;code
  *     Tool readTool = new ReadTool();
  *     ToolContext context = ToolContext.builder().put(ToolContextKeys.EXECUTION_ENVIRONMENT, env)
- *             .put(ReadTool.FILE_STAMPS_KEY, new ConcurrentHashMap<>()).build();
+ *             .put(ReadTool.FILE_STAMPS_KEY, new ConcurrentHashMap&lt;&gt;()).build();
  *
  *     // Read entire file (first 2000 lines)
  *     ToolInput input1 = ToolInput.of(Map.of("file_path", "/path/to/file.txt"));

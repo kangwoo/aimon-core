@@ -10,7 +10,8 @@ import at.aimon.core.llm.TokenUsage;
  *
  * <p>
  * <b>Fail-safe contract:</b> tracing must never break agent execution. Implementations swallow their own errors and the
- * {@link Span} lifecycle methods (notably {@link Span#close()}) never throw. The default {@link NoopTracer} is a
+ * {@link Span} lifecycle methods (notably {@link Span#close()}) never throw. The default
+ * {@link at.aimon.core.tracing.impl.NoopTracer} is a
  * zero-overhead no-op so tracing-off has no behavioural effect.
  *
  * <p>

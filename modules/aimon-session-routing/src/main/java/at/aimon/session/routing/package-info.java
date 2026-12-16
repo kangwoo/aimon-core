@@ -10,8 +10,8 @@
  *
  * <p>
  * The storage SPIs those concerns run on are <b>not</b> here. They live in {@code aimon-core} under
- * {@link at.aimon.core.agent.session.store}, {@link at.aimon.core.agent.session.inbox},
- * {@link at.aimon.core.agent.session.signal} and {@link at.aimon.core.agent.session.idempotency}, together with
+ * {@code at.aimon.core.agent.session.store}, {@code at.aimon.core.agent.session.inbox},
+ * {@code at.aimon.core.agent.session.signal} and {@code at.aimon.core.agent.session.idempotency}, together with
  * their in-memory reference implementations. This module is a <em>consumer</em> of those SPIs, not their owner —
  * every one of them is keyed by {@link at.aimon.core.agent.session.SessionId} and names nothing routing owns, so
  * the four distributed backends ({@code aimon-session-redis}, {@code -postgres}, {@code -mongodb}, and the
