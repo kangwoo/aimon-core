@@ -41,21 +41,22 @@ import io.lettuce.core.cluster.api.sync.RedisClusterCommands;
  * {@code <prefix>:<sid>:created} pair let session {@code X:created}'s data hash be session {@code X}'s creation hash.
  * <b>Both keys of a session live in one Redis Cluster slot:</b> the braces are a hash tag, so the two-key Lua scripts
  * and the two-key {@code DEL} never raise {@code CROSSSLOT}. The tag opens with the fixed marker {@code s:} so it is
- * never empty: Redis hashes from the first {@code '{'} to the first {@code '}'} after it, and hashes the <em>whole</em>
- * key when that span is empty — which a bare {@code {<sessionId>}} would make it for an id starting with
- * {@code '}'}, sending the two keys to different slots. A session id containing {@code '}'} anywhere only shortens
- * the tag to {@code s:} plus the id's prefix, and both keys share that tag. A custom prefix must not contain
- * {@code '{'}, or it would become the tag and put every session in one slot.
+ * never empty: Redis hashes from the first <code>'&#123;'</code> to the first <code>'&#125;'</code> after it, and
+ * hashes the <em>whole</em> key when that span is empty — which a bare {@code {<sessionId>}} would make it for an id
+ * starting with <code>'&#125;'</code>, sending the two keys to different slots. A session id containing
+ * <code>'&#125;'</code> anywhere only shortens the tag to {@code s:} plus the id's prefix, and both keys share that
+ * tag. A custom prefix must not contain <code>'&#123;'</code>, or it would become the tag and put every session in one
+ * slot.
  *
  *
-<p>
+ * <p>
  * The second hash is what {@link #list} reads, so garbage collection lists a session without pulling every payload
  * over the wire. Both hashes change together in one Lua script — {@link #put} refuses an id that already exists
  * rather than overwriting it, and {@link #delete} removes the field from both — so they cannot disagree. A session
  * delete drops both keys.
  *
  *
-<p>
+ * <p>
  * {@link #scanSessions} walks the {@code :created} keys with {@code SCAN}, so no index key has to be kept in step with
  * the per-session keys — an index would sit in its own cluster slot and could not change atomically with them.
  * {@code SCAN} only walks the node it is sent to. Over a standalone connection that node is the whole keyspace; over a
@@ -64,7 +65,7 @@ import io.lettuce.core.cluster.api.sync.RedisClusterCommands;
  * — and the next pass sees them.
  *
  *
-<p>
+ * <p>
  * Keys carry no TTL: a segment lives as long as the record's manifest names it, and garbage collection decides when
  * it goes. Not fenced, like the record store: deletes are fenced when reached through
  * {@code SessionStore.segments(...)}.
@@ -134,7 +135,7 @@ public final class RedisSessionLogSegmentStore implements SessionLogSegmentStore
      * @param connection
      *            the cluster connection (must not be null)
      * @param keyPrefix
-     *            the key prefix (must not be null, must not contain {@code '{'})
+     *            the key prefix (must not be null, must not contain <code>'&#123;'</code>)
      */
     public RedisSessionLogSegmentStore(StatefulRedisClusterConnection<String, String> connection, String keyPrefix) {
         this(Objects.requireNonNull(connection, "connection must not be null").sync(),
