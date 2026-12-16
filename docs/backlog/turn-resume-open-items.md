@@ -1,4 +1,4 @@
-# 셧다운 턴 재개 — 등록 항목 4건 (열림 4 · 닫힘 0)
+# 셧다운 턴 재개 — 등록 항목 5건 (열림 5 · 닫힘 0)
 
 출처는 [셧다운으로 끊긴 턴의 재개](../design/session/turn-resume.md) §1 · §11 이다. 설계 문서는 현재 설계만 적고, 남은 일은 여기에 둔다.
 
@@ -47,3 +47,18 @@
 **어디.** `aimon-core/.../agent/queue/MessageQueueManager.java`.
 
 **언제 다시 볼까.** 턴 도중의 후속 입력을 자주 쓰는 호스트가 재개 뒤 입력 유실을 보고할 때.
+
+## TR-5 — 승인 핸들러와 TURN 스팬이 재개 턴을 구별하지 못한다 · **열림**
+
+**무엇을.** 재개 턴임(`aimon.resume.reason`)을 승인 핸들러와 TURN 스팬이 볼 수 있게 한다.
+
+**왜.** `AskPromptHandler.resolve(String prompt)` 는 프롬프트 문자열만 받으므로, 사람의 응답을 기다리는 대화형 핸들러는 아무도 없는
+재개 턴에서도 기다린다 — 그동안 그 세션의 턴 게이트가 묶인다. 지금 호스트가 쓸 수 있는 길은 핸들러 자체의 시한, 그리고 훅 컨텍스트로
+실행 속성을 받는 `PreToolHook` 으로 재개 턴의 특정 도구를 막는 것이다. TURN 스팬도 실행 속성을 싣지 않아, 트레이싱에서 재개 턴을
+골라낼 수 없다 — 지금은 `SessionMetrics` 콜백과 `TurnResumer` 로그가 관측 수단이다. 첫 설계 문서와 CHANGELOG 는 둘 다 된다고 적었고,
+운영 가이드를 쓰며 코드와 대조하다 틀린 것이 드러나 고쳤다.
+
+**어디.** `aimon-core/.../hook/execution/AskPromptHandler.java`, `aimon-core/.../toolinvocation/approval/SideEffectApprovalGate.java`,
+`aimon-core/.../agent/impl/orca/OrcaAgentExecutor.java`(`turnInputs`).
+
+**언제 다시 볼까.** 대화형 승인 핸들러를 쓰는 호스트가 재개 턴에서 멈춘 세션을 보고할 때, 또는 트레이싱으로 재개를 추적하려 할 때.

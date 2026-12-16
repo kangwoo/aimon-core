@@ -2,8 +2,10 @@ package at.aimon.core.agent.session.resume;
 
 /**
  * The execution attributes a resume turn carries (design {@code docs/design/session/turn-resume.md} §6.4). The resumer
- * in {@code aimon-session-routing} writes them; the executor reads {@link #EXPECT}; hosts read {@link #REASON} to tell
- * a resume turn apart — in a TURN span, or in an approval handler that should not wait on a person.
+ * in {@code aimon-session-routing} writes them; the executor reads {@link #EXPECT}. A host tells a resume turn apart by
+ * {@link #REASON}, which reaches hooks ({@code HookContext.getExecutionAttributes()}) and tools — a {@code PreToolHook}
+ * can block a tool that should not run unattended. An {@code AskPromptHandler} cannot see it: it receives only the
+ * prompt text.
  */
 public final class TurnResumeAttributes {
 

@@ -117,6 +117,8 @@ class AimonDocumentedPropertiesTest {
             // sibling property is still caught.
             Map.entry("aimon.session.cache.hits", "Micrometer meter, session routing"),
             Map.entry("aimon.session.cache.misses", "Micrometer meter, session routing"),
+            Map.entry("aimon.resume.reason",
+                    "execution attribute a resume turn carries (TurnResumeAttributes.REASON)," + " turn-resume guide"),
             Map.entry("aimon.session.holder_loss_recovered", "Micrometer meter, session routing"),
             Map.entry("aimon.session.lock.acquire", "Micrometer meter, session lease store"),
             // A different product's configuration file. The CLI reads aimon.yaml; the starter binds aimon.* from
