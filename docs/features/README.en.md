@@ -1,6 +1,6 @@
 ---
 translated_from: docs/features/README.md
-source_commit: ab012834
+source_commit: 05b4e424
 ---
 
 # Feature Documentation (Features)
@@ -42,6 +42,7 @@ Conversation persistence, the live session handle, multi-node deployment.
 | [`agent-session-tutorial.en.md`](session/agent-session-tutorial.en.md) | Attaching a session for the first time — starting from the smallest example |
 | [`agent-session-guide.en.md`](session/agent-session-guide.en.md) | The `LiveSession` API reference and event streaming |
 | [`web-session-deployment-guide.en.md`](session/web-session-deployment-guide.en.md) | `SessionRouter` single-node / multi-node deployment |
+| [`turn-resume-guide.en.md`](session/turn-resume-guide.en.md) | Continuing turns a restart or deploy cut — turning it on, deployment settings, watching it, troubleshooting |
 
 IMPORTANT: read the difference between a session (`SessionRecord`) and a live session (`LiveSession`) first —
 [`../overview/scope-model.en.md` §3](../overview/scope-model.en.md).
@@ -50,7 +51,8 @@ Design rationale: [`session-model.md`](../design/session/session-model.md) ·
 [`session-model.md`](../design/session/session-model.md) ·
 [`routing.md`](../design/session/routing.md) ·
 [`backends.md`](../design/session/backends.md) ·
-[`backends.md`](../design/session/backends.md)
+[`backends.md`](../design/session/backends.md) ·
+[`turn-resume.md`](../design/session/turn-resume.md)
 
 ## `tool/` — tools
 

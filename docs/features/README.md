@@ -39,6 +39,7 @@ ReAct 루프, 턴 처리, 중단, 입력 큐.
 | [`agent-session-tutorial.md`](session/agent-session-tutorial.md) | 처음 세션을 붙일 때 — 최소 예제부터 |
 | [`agent-session-guide.md`](session/agent-session-guide.md) | `LiveSession` API 레퍼런스와 이벤트 스트리밍 |
 | [`web-session-deployment-guide.md`](session/web-session-deployment-guide.md) | `SessionRouter` 단일/멀티 노드 배포 |
+| [`turn-resume-guide.md`](session/turn-resume-guide.md) | 재시작·배포로 끊긴 턴의 재개 — 켜기, 배포 설정, 지켜보기, 문제 해결 |
 
 IMPORTANT: 세션(`SessionRecord`)과 라이브 세션(`LiveSession`)의 차이를 먼저 읽는다 —
 [`../overview/scope-model.md` §3](../overview/scope-model.md).
@@ -47,7 +48,8 @@ IMPORTANT: 세션(`SessionRecord`)과 라이브 세션(`LiveSession`)의 차이�
 [`session-model.md`](../design/session/session-model.md) ·
 [`routing.md`](../design/session/routing.md) ·
 [`backends.md`](../design/session/backends.md) ·
-[`backends.md`](../design/session/backends.md)
+[`backends.md`](../design/session/backends.md) ·
+[`turn-resume.md`](../design/session/turn-resume.md)
 
 ## `tool/` — 도구
 

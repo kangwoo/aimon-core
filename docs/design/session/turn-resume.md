@@ -355,7 +355,7 @@ findDue(now, batch) 의 각 항목 e (세대 g):
 
 | 실행 속성 | 값 |
 |-----------|----|
-| `aimon.resume.reason` | `SYSTEM_SHUTDOWN` — TURN 스팬과 승인 핸들러가 재개 턴을 구별한다 |
+| `aimon.resume.reason` | `SYSTEM_SHUTDOWN` — 훅(`HookContext.getExecutionAttributes()`)과 도구(`ToolContextKeys.EXECUTION_ATTRIBUTES_KEY`)가 재개 턴을 구별한다 |
 | `aimon.resume.chain` | 몇 번째 연쇄인지(문자열). 원래 옵션에 이미 있으면 거기에 1 을 더한다 |
 | `aimon.resume.expect` | 전제가 되는 턴 토큰(§6.3) |
 
@@ -369,11 +369,12 @@ findDue(now, batch) 의 각 항목 e (세대 g):
 
 - **승인.** `SideEffectApprovalGate` 와 스킬 승인은 사람이 없으면 기본 핸들러에서 거부한다(fail-safe, `toolinvocation.approval`
   package-info "Runs with nobody to ask"). 셧다운 전에 받은 세션 단위 승인은 승인 저장소가 영속되지 않으면 재시작과 함께 사라지므로, 재개
-  턴은 같은 승인을 다시 묻고 거부받는다. 알림은 그때 다시 시도하지 말고 멈추어 남은 일을 보고하라고 말한다. 사람의 응답을 기다리는
-  대화형 핸들러를 쓰는 호스트는 `aimon.resume.reason` 으로 재개 턴을 알아보고 즉시 거부하거나 시한을 둔다 — 기다리는 동안 그 세션의 턴
-  게이트가 묶인다.
+  턴은 같은 승인을 다시 묻고 거부받는다. 알림은 그때 다시 시도하지 말고 멈추어 남은 일을 보고하라고 말한다. `AskPromptHandler` 는
+  프롬프트 문자열만 받으므로 재개 턴을 구별하지 못한다 — 사람의 응답을 기다리는 대화형 핸들러는 자체 시한을 둔다. 기다리는 동안 그
+  세션의 턴 게이트가 묶인다. 재개 턴에서 특정 도구를 아예 막으려면 `PreToolHook` 이 `aimon.resume.reason` 을 보고 `block` 한다
+  (TR-5).
 - **결과.** 재개 턴의 이벤트는 그 순간 구독자가 없으면 아무도 받지 않는다. 결과는 전사에 남는다. 호스트는 `SessionMetrics` 의 재개
-  콜백(§9)이나 TURN 스팬의 `aimon.resume.reason` 으로 알림(Slack 등)을 건다.
+  콜백(§9)으로 알림(Slack 등)을 건다.
 
 ---
 
@@ -468,8 +469,8 @@ Spring Boot: `aimon.session.turn-resume.enabled`(기본 `true`), `max-age`, `max
 | `onTurnResumeDeferred()` | 미뤘다(리스가 잡혀 있음, 제출 거절, 돌지 않음이 증명됨) |
 | `onTurnResumeSettled(SessionId, CompletionReason)` | 재개 턴이 끝났다. 전제가 달라 건너뛴 턴은 `ABORTED` |
 
-TURN 스팬에는 실행 속성 `aimon.resume.reason` · `aimon.resume.chain` 이 실린다. 로그는 항목마다 세션 id, 세대, `interruptedAt`,
-`interruptedBy` 를 남겨 원래 턴과 재개 턴을 잇는다.
+로그는 항목마다 세션 id, `interruptedAt`, `interruptedBy` 를 남겨 원래 턴과 재개 턴을 잇는다. TURN 스팬은 실행 속성을 싣지 않으므로
+재개 턴을 스팬에서 구별할 수는 없다(TR-5). 운영자를 위한 안내는 [`turn-resume-guide.md`](../../features/session/turn-resume-guide.md) 다.
 
 ---
 
@@ -530,7 +531,7 @@ TURN 스팬에는 실행 속성 `aimon.resume.reason` · `aimon.resume.chain` �
 ## 남은 것
 
 정본은 [`backlog/turn-resume-open-items.md`](../../backlog/turn-resume-open-items.md) 다 — 크래시 재개(TR-1), 세션 턴 밖 실행의
-재개(TR-2), CLI(TR-3), 노드 로컬 큐의 후속 입력(TR-4).
+재개(TR-2), CLI(TR-3), 노드 로컬 큐의 후속 입력(TR-4), 승인 핸들러와 TURN 스팬이 재개 턴을 구별하지 못함(TR-5).
 
 ---
 

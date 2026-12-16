@@ -36,8 +36,10 @@ so the model sees which tools already ran. Turns a person interrupted are still 
 - **New API.** `LiveSession.currentInterruptReason()` (default empty); `SessionMetrics` callbacks
   `onTurnResumeRegistered`, `onTurnResumeRegisterFailed`, `onTurnResumeSubmitted`, `onTurnResumeDropped`,
   `onTurnResumeDeferred`, `onTurnResumeSettled` (all default no-ops); `TurnResumeAttributes` names the execution
-  attributes a resume turn carries (`aimon.resume.reason`, `aimon.resume.chain`, `aimon.resume.expect`) — an approval
-  handler that waits on a person can tell a resume turn by the first.
+  attributes a resume turn carries (`aimon.resume.reason`, `aimon.resume.chain`, `aimon.resume.expect`) — a hook
+  (`HookContext.getExecutionAttributes()`) or a tool can tell a resume turn by the first. An `AskPromptHandler` cannot:
+  it receives only the prompt text, so an interactive one needs its own deadline. Operations guide:
+  `docs/features/session/turn-resume-guide.md`.
 
 ### Added / Changed: routine steps reference by id and JSON path, tolerate a failure, and refuse background calls
 
