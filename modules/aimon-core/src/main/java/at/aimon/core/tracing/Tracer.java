@@ -11,8 +11,7 @@ import at.aimon.core.llm.TokenUsage;
  * <p>
  * <b>Fail-safe contract:</b> tracing must never break agent execution. Implementations swallow their own errors and the
  * {@link Span} lifecycle methods (notably {@link Span#close()}) never throw. The default
- * {@link at.aimon.core.tracing.impl.NoopTracer} is a
- * zero-overhead no-op so tracing-off has no behavioural effect.
+ * {@link at.aimon.core.tracing.impl.NoopTracer} is a zero-overhead no-op so tracing-off has no behavioural effect.
  *
  * <p>
  * Span parenting is propagated explicitly via {@link SpanContext} (never thread-locals), so it stays correct across the

@@ -312,11 +312,10 @@ public class OrcaAgentExecutorFactory {
     }
 
     /**
-     * SK-MEM Stage 9: configures the optional {@link MemoryContextProvider} that contributes a memory-derived
-     * system prompt part on every turn. When set, the built {@link OrcaAgentExecutor} appends the part returned by
+     * SK-MEM Stage 9: configures the optional {@link MemoryContextProvider} that contributes a memory-derived system
+     * prompt part on every turn. When set, the built {@link OrcaAgentExecutor} appends the part returned by
      * {@link MemoryContextProvider#provide(at.aimon.core.memory.MemoryContextRequest)} after the environment block.
-     * When {@code null} (the default), no
-     * memory part is appended and the prompt matches the legacy non-memory shape.
+     * When {@code null} (the default), no memory part is appended and the prompt matches the legacy non-memory shape.
      *
      * @param memoryContextProvider
      *            the provider (may be {@code null} to clear the override)

@@ -42,12 +42,11 @@ import io.lettuce.core.cluster.api.sync.RedisClusterCommands;
  * <b>Both keys of a session live in one Redis Cluster slot:</b> the braces are a hash tag, so the two-key Lua scripts
  * and the two-key {@code DEL} never raise {@code CROSSSLOT}. The tag opens with the fixed marker {@code s:} so it is
  * never empty: Redis hashes from the first <code>'&#123;'</code> to the first <code>'&#125;'</code> after it, and
- * hashes the <em>whole</em>
- * key when that span is empty — which a bare {@code {<sessionId>}} would make it for an id starting with
- * <code>'&#125;'</code>, sending the two keys to different slots. A session id containing <code>'&#125;'</code>
- * anywhere only shortens
- * the tag to {@code s:} plus the id's prefix, and both keys share that tag. A custom prefix must not contain
- * <code>'&#123;'</code>, or it would become the tag and put every session in one slot.
+ * hashes the <em>whole</em> key when that span is empty — which a bare {@code {<sessionId>}} would make it for an id
+ * starting with <code>'&#125;'</code>, sending the two keys to different slots. A session id containing
+ * <code>'&#125;'</code> anywhere only shortens the tag to {@code s:} plus the id's prefix, and both keys share that
+ * tag. A custom prefix must not contain <code>'&#123;'</code>, or it would become the tag and put every session in one
+ * slot.
  *
  *
  * <p>
