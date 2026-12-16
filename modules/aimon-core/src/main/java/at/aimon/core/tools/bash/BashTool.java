@@ -716,6 +716,16 @@ public class BashTool extends AbstractTool implements ToolPermissionSubjectAware
     }
 
     /**
+     * A call with {@code run_in_background: true} returns once the command is started, so it detaches. Read as
+     * {@code execute} reads it: anything but a boolean {@code true} runs in the foreground or is refused there.
+     */
+    @Override
+    public boolean detachesWork(ToolInput input) {
+        Objects.requireNonNull(input, "input must not be null");
+        return Boolean.TRUE.equals(input.get("run_in_background"));
+    }
+
+    /**
      * Declares {@link DataReach#ENVIRONMENT}: it runs in the execution environment and reaches nothing the environment
      * does not already reach.
      */

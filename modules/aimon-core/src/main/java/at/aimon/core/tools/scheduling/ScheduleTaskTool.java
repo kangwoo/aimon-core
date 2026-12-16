@@ -150,8 +150,15 @@ public class ScheduleTaskTool extends AbstractTool {
         return "Schedule a new recurring task. The task will execute a routine (an ordered "
                 + "sequence of tool steps) according to the specified cron schedule. Returns the task ID on success. "
                 + "Each step's tool_params is a JSON string that will be parsed as tool input. "
-                + "Use $step.index.result template syntax (0-based index) to reference "
-                + "previous step results. Example: $step.0.result for first step's result.";
+                + "Reference an earlier step's result with $step.<index-or-id>.result (index is 0-based; give "
+                + "the step an id to refer to it by name), or read one field of a JSON result with "
+                + "${step.<index-or-id>.result<path>}, e.g. ${step.fetch.result.items[0].name}. A reference that "
+                + "cannot be resolved fails the step instead of being sent as text. "
+                + "Steps run strictly in order and the routine stops at the first failing step, unless that step "
+                + "sets continue_on_failure. If the routine needs branching, loops or parallel work, put a single "
+                + "step that calls a tool able to do that (a workflow or code-execution tool, if one is available) "
+                + "and give it a generous timeout_ms. Background calls (run_in_background, mode: background) are "
+                + "refused: a step must finish its work.";
     }
 
     private static Map<String, Object> createInputSchema() {
@@ -192,15 +199,20 @@ public class ScheduleTaskTool extends AbstractTool {
     }
 
     private static Map<String, Object> createRoutineItemSchema() {
-        return Map.ofEntries(Map.entry("type", "object"), Map.entry("additionalProperties", false), Map.entry(
-                "properties",
-                Map.of("id", Map.of("type", "string", "description", "Optional step id for tracing/logging."), "tool",
-                        Map.of("type", "string", "minLength", 1, "description", "Tool name to execute."), "tool_params",
+        return Map.ofEntries(Map.entry("type", "object"), Map.entry("additionalProperties", false),
+                Map.entry("properties", Map.of("id",
+                        Map.of("type", "string", "pattern", "^[A-Za-z_][A-Za-z0-9_-]*$", "description",
+                                "Optional step id: a name later steps reference this step's result by "
+                                        + "($step.<id>.result). Unique within the routine."),
+                        "tool", Map.of("type", "string", "minLength", 1, "description", "Tool name to execute."),
+                        "tool_params",
                         Map.of("type", "string", "description",
-                                "Tool parameters as a JSON string. Not checked when scheduling — "
-                                        + "a mismatch surfaces at step execution time as a step failure. "
-                                        + "Can use $step.index.result (0-based index) to reference "
-                                        + "previous step results. "
+                                "Tool parameters as a JSON object string. Its references are checked when "
+                                        + "scheduling; whether the parameters suit the tool surfaces at step "
+                                        + "execution time as a step failure. Can use $step.<index-or-id>.result for "
+                                        + "an earlier step's whole result, or ${step.<index-or-id>.result<path>} for "
+                                        + "one field of a JSON result. A string value that is exactly one "
+                                        + "${...} reference keeps the field's JSON type. "
                                         + "Example: \"{\\\"message\\\": \\\"Result: $step.0.result\\\"}\""),
                         "max_retries",
                         Map.of("type", "integer", "minimum", 0, "default", RoutineStep.DEFAULT_MAX_RETRIES,
@@ -209,7 +221,12 @@ public class ScheduleTaskTool extends AbstractTool {
                                         + "itself idempotent; a tool that writes and is not idempotent runs once, "
                                         + "whatever this says, so a timed-out write is not repeated."),
                         "timeout_ms",
-                        Map.of("type", "integer", "minimum", 0, "description", "Optional per-step timeout."))),
+                        Map.of("type", "integer", "minimum", 0, "description", "Optional per-step timeout."),
+                        "continue_on_failure",
+                        Map.of("type", "boolean", "default", false, "description",
+                                "If true, a failure of this step does not stop the routine; the next step runs. A "
+                                        + "later step that references this step's result after it failed fails "
+                                        + "too. A run with such a failure is recorded as DEGRADED."))),
                 Map.entry("required", List.of("tool", "tool_params")));
     }
 

@@ -67,8 +67,10 @@ public abstract class AbstractScheduledTaskRepositoryContractTest {
         // back to a step's defaults, returns a task that looks right and does not equal the original.
         final ScheduledTask task = ScheduledTask.builder().id(ScheduledTaskId.generate()).name("nightly-report")
                 .description("collects the day's incidents").cronExpression("15 2 * * 1-5").timezone("Asia/Seoul")
-                .routine(List.of(RoutineStep.builder().id("collect").tool("Grep").toolParams("{\"pattern\":\"ERROR\"}")
-                        .maxRetries(7).retryDelay(Duration.ofMillis(1500)).timeout(Duration.ofSeconds(42)).build(),
+                .routine(List.of(
+                        RoutineStep.builder().id("collect").tool("Grep").toolParams("{\"pattern\":\"ERROR\"}")
+                                .maxRetries(7).retryDelay(Duration.ofMillis(1500)).timeout(Duration.ofSeconds(42))
+                                .continueOnFailure(true).build(),
                         RoutineStep.builder().tool("Write").toolParams("").maxRetries(0).build()))
                 .owner(Principal.service("reporter", "Report Service"))
                 .boundRuntimeId(AgentRuntimeId.fromName("ops", "tenant-7"))

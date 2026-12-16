@@ -266,9 +266,9 @@ Quartz 의 두 일자 필드 중 하나는 반드시 `?` 이므로 반쪽씩은 
 
 | 타입 | 담는 것 | 비고 |
 |------|---------|------|
-| `RoutineStep` | `id`(선택) · `tool` · `toolParams`(JSON 문자열) · `maxRetries`(기본 3) · `retryDelay`(기본 5초) · `timeout`(기본 5분) | `of(tool, params)` / `withRetry(...)` 편의 팩토리 |
+| `RoutineStep` | `id`(선택, 참조 이름) · `tool` · `toolParams`(JSON 문자열) · `maxRetries`(기본 3) · `retryDelay`(기본 5초) · `timeout`(기본 5분) · `continueOnFailure`(기본 `false`) | `of(tool, params)` / `withRetry(...)` 편의 팩토리 |
 | `StepResult` | `stepIndex` · `step` · `success` · `stdout` · `errorMessage` · `attemptCount` · `haltReason` · `outcomeUnknown` · 시작·완료 시각 | `getDuration()` · `isHalted()` · `isOutcomeUnknown()` |
-| `RoutineResult` | `taskId` · `success` · `stepResults` · `errorMessage` · `interruptReason` · `haltReason` · 시작·완료 시각 | `getCompletedStepCount()` / `getTotalStepCount()` · `isCancelled()` · `isHalted()` |
+| `RoutineResult` | `taskId` · `success` · `stepResults` · `errorMessage` · `interruptReason` · `haltReason` · `degraded` · 시작·완료 시각 | `getCompletedStepCount()` / `getTotalStepCount()` · `isCancelled()` · `isHalted()` · `isDegraded()` |
 | `ScheduledTaskExecutionHistory` | 위를 이력으로 접은 것 — `status` · `completedSteps` · `totalSteps` · `outcomeUnknown` | `fromRoutineResult(id, result)` · `isOutcomeUnknown()` |
 
 `ScheduledTaskId` 는 UUID 기반 **`final class`** 다(`record` 아님 — 프로젝트 불변성 규약).
@@ -280,15 +280,14 @@ Quartz 의 두 일자 필드 중 하나는 반드시 `?` 이므로 반쪽씩은 
 ```
 RoutineExecutor.execute(task):
     logDefinitionDrift(task)                     # §3.4 — 실행을 막지 않는다
-    toolRegistry = agentRuntimeRegistry.get(task.boundRuntimeId).toolRegistry
-                                                  # 미등록이면 여기서 실패 결과
     context = buildToolContext(task)              # §3.2 — routine 전체가 공유
-    previousResult = null ; stepOutputs = {}
+    outputs = {} ; failed = {} ; tolerated = []
 
     FOR (index, step) IN task.routine:
-        tool = toolRegistry.find(step.tool)        # 없으면 실패 결과로 종료
-        params = step.toolParams 의 $step.N.result 를 stepOutputs[N] 로 치환
-        params["_steps"] = stepOutputs
+        tool = 실행 시점 해결                       # 런타임 미등록 · 모르는 도구면 실패(재시도 허용)
+        params = step.toolParams 를 파싱하고 참조를 치환   # 풀리지 않으면 도구를 부르지 않고 실패, 재시도 없음
+        params["_steps"] = 성공한 단계의 출력(인덱스 키)
+        IF tool.detachesWork(params): 도구를 부르지 않고 실패, 재시도 없음
         result = executeWithRetry(tool, params, context, step)
 
         IF result 에 halt 표시(ToolResult.haltingRoutine):
@@ -297,17 +296,31 @@ RoutineExecutor.execute(task):
 
         IF result 가 에러:
             publish StepFailedEvent
+            IF step.continueOnFailure AND 쿼터 정지가 아님:
+                failed += index ; tolerated += result
+                CONTINUE                           # 이 단계를 참조하는 뒤 단계는 참조 실패로 끝난다
+            publish TaskFailedEvent
             RETURN RoutineResult.failure(...)      # 즉시 중단
 
         publish StepCompletedEvent
-        previousResult = result.content
-        stepOutputs[index] = result.content
+        outputs[index] = result.content (없으면 "")
 
+    IF tolerated 가 있다:
+        publish TaskFailedEvent                    # 결과는 isDegraded()
+        RETURN RoutineResult.degraded(...)
     RETURN RoutineResult.success(...)
 ```
 
-한 단계가 실패하면 **즉시 중단**한다. 이어서 도는 선택지는 없다 — 다음 단계의 입력이 방금 실패한 단계의
-출력이므로, 계속 돌면 빈 값으로 도는 것과 같다.
+한 단계가 실패하면 **즉시 중단**하는 것이 기본이다. 다음 단계의 입력이 방금 실패한 단계의 출력일 수 있고, 그대로 돌면
+빈 값으로 도는 것과 같기 때문이다. 단계가 `continueOnFailure` 를 선언하면 실행은 이어지지만 그 근거는 깨지지 않는다 —
+실패한 단계를 참조하는 뒤 단계는 도구를 부르지 않고 실패하므로, 없는 입력으로 도는 단계는 여전히 없다. 끝까지 간 그 실행은
+`degraded` 다. 근거와 견디지 않는 끝(중단 · 인터럽트 · 쿼터 정지)은
+[`routine-step-composition.md`](routine-step-composition.md) §4.
+
+**일을 떼어 내는 호출은 단계가 되지 못한다.** 백그라운드로 돌고 즉시 반환하는 호출을 단계로 받으면 "시작했다" 가 성공으로
+기록되고, 실제 일은 인터럽트 · 드레인 · 쿼터 정지 · 이력의 바깥에서 돈다. 도구가 `Tool.detachesWork(ToolInput)` 로 그런
+호출을 선언하고, 실행기는 치환한 입력으로 그것을 물어 거부한다. 등록도 같은 질문을 할 수 있을 때 한다
+([`routine-step-composition.md`](routine-step-composition.md) §6.3).
 
 **중단(halt)은 실패와 다른 세 번째 끝이다.** 사람 승인을 기다리는 호출처럼, 도구는 할 수 있는 일을 했지만 그 일이
 이 실행 안에서는 끝나지 않는 경우가 있다. 실패로 돌려주면 재시도되어 승인 요청이 쌓이고, 성공으로 돌려주면 다음
@@ -320,12 +333,21 @@ RoutineExecutor.execute(task):
 
 ### 5.3 템플릿 변수
 
-`toolParams` 안의 `$step.{index}.result`(0-based)가 그 인덱스 단계의 출력으로 치환된다. 정규식은
-`\$step\.([0-9]+)\.result` 하나뿐이다. 추가로 `_steps` 키에 지금까지의 출력 맵이 실린다.
+`toolParams` 의 문자열 값 안에서 앞 단계의 결과를 가리킨다. 정본은
+[`routine-step-composition.md`](routine-step-composition.md) §3 이고, 요약은 이렇다.
+
+| 형태 | 뜻 |
+|------|----|
+| `$step.<index-or-id>.result` | 그 단계의 stdout 전체 |
+| `${step.<index-or-id>.result<path>}` | stdout 을 JSON 으로 읽고 `.name` · `[n]` · `["key"]` 경로를 따라간 값. 문자열 값 전체가 이 참조 하나면 JSON 타입을 유지한다 |
+
+참조는 **앞** 단계만 가리킬 수 있다. 풀리지 않는 참조(없는 id, 뒤 단계, 실패한 단계, JSON 이 아닌 결과에 경로)와 형식이 틀린
+`$step.` 은 원문으로 남지 않고 그 단계를 실패시킨다 — 정적으로 알 수 있는 것은 등록 때 거부한다. 추가로 `_steps` 키에
+성공한 단계의 출력 맵(인덱스 키)이 실린다.
 
 ```json
 { "tool": "send_email",
-  "tool_params": "{\"to\": \"a@b.c\", \"body\": \"$step.1.result\"}" }
+  "tool_params": "{\"to\": \"a@b.c\", \"body\": \"$step.collect.result\"}" }
 ```
 
 ### 5.4 재시도와 타임아웃
@@ -374,11 +396,13 @@ routine 작성자가 매번 판단할 일이 아니므로 step 설정보다 선�
 | 모든 단계 성공 | `SUCCESS` |
 | 단계가 중단(halt)을 요청 | `HALTED` — `errorMessage` 에 도구가 준 사유 |
 | 인터럽트로 멈춤 | `CANCELLED` |
-| 일부만 성공 | `PARTIAL` |
+| 모든 단계를 시도했고 견딘 실패(`continueOnFailure`)가 있다 | `DEGRADED` — `errorMessage` 에 첫 실패와 나머지 개수 |
+| 일부만 성공하고 고장 난 단계에서 멈춤 | `PARTIAL` |
 | 성공한 단계 없음 | `FAILURE` |
 
-판정 순서는 표의 위에서 아래다. `HALTED` 와 `CANCELLED` 는 실패가 아니다 — 고장 난 단계가 없다. enum 이름으로
-상태를 저장하는 영속 저장소는 `HALTED` 를 받아들여야 한다.
+판정 순서는 표의 위에서 아래다. `HALTED` 와 `CANCELLED` 는 실패가 아니다 — 고장 난 단계가 없다. `DEGRADED` 와
+`PARTIAL` 은 둘 다 고장 난 단계가 있지만 다르다 — `PARTIAL` 은 그 뒤 단계가 돌지 않았고, `DEGRADED` 는 돌았다. enum 이름으로
+상태를 저장하는 영속 저장소는 `HALTED` 와 `DEGRADED` 를 받아들여야 한다.
 
 발화 1회마다 이력 1건이 저장되고 `task.lastExecutedAt` 이 갱신된다.
 
@@ -392,7 +416,7 @@ routine 작성자가 매번 판단할 일이 아니므로 step 설정보다 선�
 | `TaskRegisteredEvent` | — | 등록 완료 |
 | `TaskStartedEvent` | — | 실행 시작 |
 | `TaskCompletedEvent` | `RoutineResult` | 모든 단계 성공 |
-| `TaskFailedEvent` | `RoutineResult` | 단계 실패 |
+| `TaskFailedEvent` | `RoutineResult` | 단계 실패, 또는 견딘 실패로 끝까지 간 실행(`result.isDegraded()`) — 실패 경보를 거는 리스너가 놓치지 않도록 완료가 아니라 실패로 낸다 |
 | `TaskCancelledEvent` | — | 취소 |
 | `TaskInterruptedEvent` | `RoutineResult`, `InterruptReason` | 실행 중 인터럽트로 멈춤 |
 | `TaskHaltedEvent` | `RoutineResult`, 사유 | 단계가 중단을 요청(§5.2) — 실패 아님 |
@@ -778,7 +802,7 @@ standby 상태 그대로 남고(재개할 때 시작한다), 인메모리 스케
 | **Mongo 밖의 분산 `ScheduledExecutionGuard`** | `MongoScheduledExecutionGuard` 뿐(§6.5). 다른 백엔드는 인메모리 구현(노드 로컬)만 있다 | Postgres · Redis 구현. `aimon-scheduling-testkit` 의 `AbstractScheduledExecutionGuardContractTest` 를 `dedupsOccurrences() == true` 로 통과해야 한다 |
 | **작업 변경 이벤트 버스** | 없음 — 노드 간 수렴은 주기 `reconcile()`(§6.2)로만 | register · cancel · enable 을 노드 간에 fan-out 하는 SPI. 놓친 이벤트 때문에 reconcile 은 그대로 둔다 |
 | **작업 수정 API** | 없음 — 취소 후 재등록 | 부분 수정이 정말 필요한지부터. cron 만 바꾸는 것과 routine 을 바꾸는 것은 다른 작업에 가깝다 |
-| **조건부 · 병렬 step** | routine 은 무조건 순차, 실패 시 즉시 중단 | `skipIf` 나 병렬 그룹. 실패 처리 의미를 먼저 정해야 한다 — 병렬 그룹에서 하나가 실패하면 무엇이 `PARTIAL` 인가 |
+| **조건부 · 병렬 step** | routine 은 순차다. 실패 시 즉시 중단이 기본이고, 단계가 `continueOnFailure` 로 자기 실패를 견딜 수 있다([`routine-step-composition.md`](routine-step-composition.md) §4) | 두지 않기로 했다 — 분기 · 반복 · 병렬은 그것을 할 줄 아는 도구를 단계로 넣어 맡긴다(같은 문서 R5 · R6). 재검토 조건은 그 문서 §9.1 |
 
 ### 9.2 하지 말 것
 

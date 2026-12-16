@@ -76,7 +76,26 @@ class ScheduledTaskDocumentCodecTest {
             assertThat(step.getTool()).isEqualTo("Bash");
             assertThat(step.getRetryDelay()).isEqualTo(Duration.ofSeconds(2));
             assertThat(step.getTimeout()).isEqualTo(Duration.ofMinutes(1));
+            // Stored before the field existed: absent reads as the default.
+            assertThat(step.isContinueOnFailure()).isFalse();
         });
+    }
+
+    @Test
+    @DisplayName("continueOnFailure is written only when set, so a step that does not use it is stored unchanged")
+    void continueOnFailureIsWrittenOnlyWhenSet() {
+        final ScheduledTask task = ScheduledTask.builder().id(ScheduledTaskId.of("task-2")).name("tolerant")
+                .cronExpression("0 2 * * *")
+                .routine(List.of(RoutineStep.builder().tool("Grep").toolParams("{}").continueOnFailure(true).build(),
+                        RoutineStep.builder().tool("Write").toolParams("{}").build()))
+                .owner(Principal.user("alice")).boundRuntimeId(AgentRuntimeId.of("agent:ops")).enabled(true)
+                .createdAt(Instant.parse("2026-10-06T00:00:00Z")).build();
+
+        final List<Document> steps = codec.encode(task).getList("routine", Document.class);
+
+        assertThat(steps.get(0).getBoolean("continueOnFailure")).isTrue();
+        assertThat(steps.get(1).keySet()).doesNotContain("continueOnFailure");
+        assertThat(codec.decode(codec.encode(task))).usingRecursiveComparison().isEqualTo(task);
     }
 
     @Test

@@ -53,6 +53,8 @@ public final class ScheduledTaskExecutionHistory {
             status = Status.HALTED;
         } else if (result.isCancelled()) {
             status = Status.CANCELLED;
+        } else if (result.isDegraded()) {
+            status = Status.DEGRADED;
         } else if (result.getCompletedStepCount() > 0) {
             status = Status.PARTIAL;
         } else {
@@ -163,7 +165,14 @@ public final class ScheduledTaskExecutionHistory {
         SUCCESS, FAILURE, PARTIAL, CANCELLED,
 
         /** A step halted the run on purpose; its work waits on something outside the run. */
-        HALTED
+        HALTED,
+
+        /**
+         * Every step was attempted, and at least one that declared {@link RoutineStep#isContinueOnFailure()} failed.
+         * Unlike {@code PARTIAL}, the steps after the broken one ran. A durable history store that maps this enum by
+         * name has to accept the new constant.
+         */
+        DEGRADED
     }
 
     /**

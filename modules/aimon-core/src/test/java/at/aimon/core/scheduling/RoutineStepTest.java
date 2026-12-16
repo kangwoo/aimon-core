@@ -91,4 +91,17 @@ class RoutineStepTest {
         RoutineStep step = RoutineStep.builder().id("s1").tool("Bash").toolParams("{}").build();
         assertThat(step.toString()).contains("s1").contains("Bash").contains("maxRetries=").contains("timeout=");
     }
+
+    @Test
+    void continueOnFailureDefaultsToFalseAndTakesPartInEquality() {
+        final RoutineStep plain = RoutineStep.builder().tool("Bash").toolParams("{}").build();
+        final RoutineStep tolerant = RoutineStep.builder().tool("Bash").toolParams("{}").continueOnFailure(true)
+                .build();
+
+        assertThat(plain.isContinueOnFailure()).isFalse();
+        assertThat(tolerant.isContinueOnFailure()).isTrue();
+        assertThat(tolerant).isNotEqualTo(plain);
+        assertThat(tolerant.hashCode()).isNotEqualTo(plain.hashCode());
+        assertThat(tolerant.toString()).contains("continueOnFailure=true");
+    }
 }

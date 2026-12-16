@@ -278,6 +278,16 @@ class WorkflowToolBackgroundModeTest {
         assertThat(result.getContent()).contains("background run refused").doesNotContain("Workflow failed");
     }
 
+    @Test
+    @DisplayName("detachesWork: only mode=background detaches")
+    void detachesWorkReadsMode() {
+        final WorkflowTool workflow = tool(null);
+
+        assertThat(workflow.detachesWork(ToolInput.of(Map.of("mode", "background")))).isTrue();
+        assertThat(workflow.detachesWork(ToolInput.of(Map.of("mode", "foreground")))).isFalse();
+        assertThat(workflow.detachesWork(ToolInput.of(Map.of()))).isFalse();
+    }
+
     private WorkflowTool tool(WorkflowRunner backgroundRunner) {
         return new WorkflowTool(model, new InMemorySubagentRegistry(), new DefaultToolRegistry(),
                 new DefaultHookRegistry(), mock(SubagentExecutionManager.class), List.of(), backgroundRunner);

@@ -900,6 +900,23 @@ public SideEffectLevel getSideEffectLevel() {
 
 설계와 이유는 [부작용 축](../../design/tool/side-effect-axes.md) 에 있다.
 
+### 일을 떼어 내는 호출 선언 (detachesWork)
+
+백그라운드 모드처럼 일이 끝나기 전에 반환하는 호출이 있는 도구는 `detachesWork(ToolInput)` 로 그 호출을 선언한다.
+
+```java
+@Override
+public boolean detachesWork(ToolInput input) {
+    return Boolean.TRUE.equals(input.get("run_in_background"));
+}
+```
+
+- **입력을 받는 유일한 선언이다.** 백그라운드는 도구의 성질이 아니라 호출마다의 선택이기 때문이다.
+- **예약 routine 이 읽는다.** 이 호출을 단계로 받으면 "시작했다" 가 성공으로 기록되고 실제 일은 인터럽트 · 드레인 · 이력 밖에서 돌므로, routine 은 등록 때와 실행 때 이 호출을 거부한다.
+- **`execute()` 가 읽는 대로 읽고, 던지지 않는다.** 읽지 못할 입력은 어차피 거부될 입력이므로 `false` 를 답한다. 다른 도구를 감싸는 도구는 위임한다 — 기본값 `false` 가 백그라운드 호출을 통과시킨다.
+
+설계와 이유는 [루틴 단계 합성](../../design/scheduling/routine-step-composition.md) §6.3 에 있다.
+
 ### 프로그래매틱 도구 호출 선언 (DataReach · isCodeCallable)
 
 모델이 쓴 코드가 도구를 부를 수 있게 할 때 읽는 선언이 둘 더 있다.

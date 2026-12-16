@@ -301,6 +301,34 @@ public interface Tool {
     }
 
     /**
+     * Whether calling this tool with the given input hands the work off and returns before it is done &mdash; a
+     * background run, say.
+     *
+     * <p>
+     * Unlike the other declarations on this interface it reads the input: running in the background is a choice made
+     * per call, not a property of the tool. For the same reason it is not part of the {@link ToolDescriptor}, which is
+     * built without an input.
+     *
+     * <p>
+     * {@code RoutineExecutor} is the reader today. A scheduled routine refuses a step whose call detaches: the step
+     * would be recorded as done while the work runs outside the run's interrupt, drain, quota and history, and the
+     * next step's {@code $step.N.result} would be a start notice rather than a result. {@code ScheduledTaskManager}
+     * asks the same question at registration when it can resolve the tool. A tool that offers a background mode
+     * overrides this; a tool that wraps another must delegate, since the default lets a background call through.
+     *
+     * <p>
+     * Read the input the way {@code execute} does, and do not throw: an input this method cannot read is one the tool
+     * would refuse anyway, so answer {@code false} for it.
+     *
+     * @param input
+     *            the call's input, after any template substitution (never null)
+     * @return {@code true} if this call would return before its work is done
+     */
+    default boolean detachesWork(ToolInput input) {
+        return false;
+    }
+
+    /**
      * Returns whether model-written code may call this tool through programmatic tool calling.
      *
      * <p>

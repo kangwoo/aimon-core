@@ -14,12 +14,23 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import at.aimon.core.agent.Agent;
+import at.aimon.core.agent.AgentRuntime;
 import at.aimon.core.agent.AgentRuntimeId;
+import at.aimon.core.agent.DefaultAgent;
+import at.aimon.core.agent.DefaultAgentRuntimeRegistry;
 import at.aimon.core.agent.interrupt.InterruptReason;
+import at.aimon.core.agent.tool.AbstractTool;
+import at.aimon.core.agent.tool.Tool;
+import at.aimon.core.agent.tool.ToolContext;
+import at.aimon.core.agent.tool.ToolInput;
+import at.aimon.core.agent.tool.ToolResult;
 import at.aimon.core.base.Principal;
 import at.aimon.core.scheduling.event.ScheduledTaskEvent;
 import at.aimon.core.scheduling.event.ScheduledTaskEventListener;
@@ -115,6 +126,64 @@ class ScheduledTaskManagerTest {
         ScheduledTask task = newTask(alice, "totally not a cron", true);
 
         assertThatThrownBy(() -> manager.register(task)).isInstanceOf(InvalidCronExpressionException.class);
+        assertThat(taskRepo.findById(task.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a routine whose reference cannot resolve is refused at registration, and nothing is stored")
+    void registerRefusesAnInvalidRoutine() {
+        final ScheduledTask task = ScheduledTask.builder().id(ScheduledTaskId.generate()).name("t")
+                .cronExpression("* * * * *").owner(alice).boundRuntimeId(ctx)
+                .routine(List.of(RoutineStep.of("Echo", "{\"v\": \"$step.1.result\"}"), RoutineStep.of("Bash", "{}")))
+                .enabled(true).build();
+
+        assertThatThrownBy(() -> manager.register(task)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not run before this step");
+        assertThat(taskRepo.findById(task.getId())).isEmpty();
+        verify(scheduler, never()).scheduleRecurrently(any(), any());
+    }
+
+    @Test
+    @DisplayName("a call the bound runtime's tool says would detach is refused at registration")
+    void registerRefusesADetachingCall() {
+        final DefaultAgentRuntimeRegistry registry = new DefaultAgentRuntimeRegistry();
+        final Tool background = new AbstractTool("Bg", "test tool", Map.of("type", "object", "properties", Map.of())) {
+            @Override
+            public boolean detachesWork(ToolInput input) {
+                return Boolean.TRUE.equals(input.get("run_in_background"));
+            }
+
+            @Override
+            public ToolResult execute(ToolInput input, ToolContext context) {
+                return ToolResult.success("started");
+            }
+        };
+        final Agent agent = DefaultAgent.builder().name("orca").systemPrompt("test").build();
+        registry.register(new AgentRuntime() {
+            @Override
+            public AgentRuntimeId getId() {
+                return ctx;
+            }
+
+            @Override
+            public Agent getAgent() {
+                return agent;
+            }
+
+            @Override
+            public List<Tool> getAvailableTools() {
+                return List.of(background);
+            }
+        });
+        final ScheduledTaskManager withRegistry = ScheduledTaskManager.builder().taskRepository(taskRepo)
+                .historyRepository(historyRepo).routineExecutor(routine).taskScheduler(scheduler)
+                .eventPublisher(publisher).quotaManager(quota).agentRuntimeRegistry(registry).build();
+        final ScheduledTask task = ScheduledTask.builder().id(ScheduledTaskId.generate()).name("t")
+                .cronExpression("* * * * *").owner(alice).boundRuntimeId(ctx)
+                .routine(List.of(RoutineStep.of("Bg", "{\"run_in_background\": true}"))).enabled(true).build();
+
+        assertThatThrownBy(() -> withRegistry.register(task)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("background run");
         assertThat(taskRepo.findById(task.getId())).isEmpty();
     }
 
