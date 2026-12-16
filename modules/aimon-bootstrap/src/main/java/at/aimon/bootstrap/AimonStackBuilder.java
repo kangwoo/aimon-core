@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,7 +50,9 @@ import at.aimon.core.agent.queue.InMemoryMessageQueueRepository;
 import at.aimon.core.agent.queue.MessageQueueManager;
 import at.aimon.core.agent.quota.QuotaGuardFactory;
 import at.aimon.core.agent.quota.impl.StaticQuotaPolicy;
+import at.aimon.core.agent.session.SessionId;
 import at.aimon.core.agent.session.SessionLifecycleListener;
+import at.aimon.core.agent.session.store.InMemorySessionLeaseStore;
 import at.aimon.core.agent.session.store.InMemorySessionLogSegmentStore;
 import at.aimon.core.agent.session.store.InMemorySessionRecordStore;
 import at.aimon.core.agent.session.store.SessionCheckpointMailbox;
@@ -103,6 +106,7 @@ import at.aimon.core.tools.monitor.WebSocketMonitorSourceFactory;
 import at.aimon.session.routing.DeploymentMode;
 import at.aimon.session.routing.SessionRouter;
 import at.aimon.session.routing.builder.SessionRouterBuilder;
+import at.aimon.session.routing.resume.TurnResumer;
 import at.aimon.session.routing.wake.IdleSessionWaker;
 import at.aimon.session.routing.wake.WakeRequestCustomizer;
 
@@ -611,8 +615,18 @@ public final class AimonStackBuilder {
                 messageQueueManager, agentExecutor.getHookExecutionManager(), sessionRecordWrites);
         // Bound once the waker exists, which needs the router: the router takes its lifecycle listeners up front.
         final AtomicReference<IdleSessionWaker> waker = new AtomicReference<>();
+        final AtomicReference<TurnResumer> resumer = new AtomicReference<>();
         final SessionRouter sessionRouter = buildSessionRouter(spec, opener, sessionRecordStore, sessionApprovalStore,
-                segmentStore, monitorManager, waker);
+                segmentStore, monitorManager, sessionId -> {
+                    final IdleSessionWaker boundWaker = waker.get();
+                    if (boundWaker != null) {
+                        boundWaker.forget(sessionId);
+                    }
+                    final TurnResumer boundResumer = resumer.get();
+                    if (boundResumer != null) {
+                        boundResumer.forget(sessionId);
+                    }
+                });
         final Duration drainTimeout = spec.getSession().getDrainTimeout();
         teardown.own(TeardownPhase.SESSIONS, "sessionRouter.closeGracefully(" + drainTimeout + ")",
                 () -> closeRouter(sessionRouter, drainTimeout));
@@ -633,6 +647,13 @@ public final class AimonStackBuilder {
                                 .requestCustomizer(
                                         spec.getSession().getWakeRequestCustomizer().orElse(WakeRequestCustomizer.NONE))
                                 .build())));
+        // On by default, but only with a ledger (SessionSpec#turnResume): one that dies with the process resumes
+        // nothing. Registered after the router, so within SESSIONS it closes first — the router's forced shutdown then
+        // writes this node's cut turns for another node, or this one after a restart. Started in startRuntimes().
+        final TurnResumer turnResumer = buildTurnResumer(spec, sessionRouter, sessionRecordStore, agentDescriptors);
+        if (turnResumer != null) {
+            resumer.set(teardown.own(TeardownPhase.SESSIONS, "turnResumer", turnResumer));
+        }
         // Registered after the router, so within SESSIONS it stops first: no pass is still deleting while sessions
         // drain. Started with the other background sweepers, in AimonStack.startRuntimes().
         final SegmentSweepSchedule segmentSweep = buildSegmentSweep(spec.getSession(), segmentStore,
@@ -648,7 +669,7 @@ public final class AimonStackBuilder {
         final AimonStack stack = new AimonStack(spec, teardown, sessionRouter, agentExecutor, agentRuntimeRegistry,
                 schedulingLifecycle, sessionRecordStore, messageQueueManager, pendingTurnRegistry, pendingTurnReaper,
                 fileSystems, primaryRuntimeId, runtimes, agentDescriptors, agentRuntimeResolver, segmentSweep,
-                degradations.build());
+                turnResumer, degradations.build());
         log.info("AIMON stack assembled: {} teardown entrie(s), agent(s) {}", teardown.entries().size(),
                 runtimes.keySet());
         if (!stack.degradations().isEmpty()) {
@@ -854,8 +875,7 @@ public final class AimonStackBuilder {
      */
     private static SessionRouter buildSessionRouter(AimonStackSpec spec, StackLiveSessionOpener opener,
             SessionRecordStore sessionRecordStore, SessionApprovalStore sessionApprovalStore,
-            SessionLogSegmentStore segmentStore, MonitorManager monitorManager,
-            AtomicReference<IdleSessionWaker> waker) {
+            SessionLogSegmentStore segmentStore, MonitorManager monitorManager, Consumer<SessionId> forgetDeleted) {
         final SessionSpec session = spec.getSession();
         final SessionRouterBuilder builder = SessionRouter.builder().sessionOpener(opener)
                 .sessionRecordStore(sessionRecordStore).sessionApprovalStore(sessionApprovalStore)
@@ -867,13 +887,13 @@ public final class AimonStackBuilder {
             builder.lifecycleListener(
                     SessionLifecycleListener.whenDeleted(event -> monitorManager.stopSession(event.getSessionId())));
         }
-        // Always registered: the waker is built after the router, and does nothing when there is none.
-        builder.lifecycleListener(SessionLifecycleListener.whenDeleted(event -> {
-            final IdleSessionWaker bound = waker.get();
-            if (bound != null) {
-                bound.forget(event.getSessionId());
-            }
-        }));
+        // Always registered: the waker and the turn resumer are built after the router, and the callback does nothing
+        // for one that does not exist. A deleted session's wake counters and resume entry have nobody left to serve.
+        builder.lifecycleListener(
+                SessionLifecycleListener.whenDeleted(event -> forgetDeleted.accept(event.getSessionId())));
+        if (turnResumeActive(session)) {
+            builder.turnResumeLedger(session.getTurnResumeLedger().get());
+        }
         session.getNodeId().ifPresent(builder::nodeId);
         session.getLeaseStore().ifPresent(builder::sessionLeaseStore);
         session.getSignalBus().ifPresent(builder::signalBus);
@@ -882,6 +902,45 @@ public final class AimonStackBuilder {
         session.getIdleTtl().ifPresent(builder::idleTtl);
         session.getMaxCachedSessions().ifPresent(builder::maxCachedSessions);
         return builder.build();
+    }
+
+    private static boolean turnResumeActive(SessionSpec session) {
+        return session.getTurnResumePolicy().isEnabled() && session.getTurnResumeLedger().isPresent();
+    }
+
+    /**
+     * The stack's turn resumer (turn-resume design §8.2), or null when turn resume is off or has no ledger.
+     *
+     * <p>
+     * Whether an agent's turns resume is read from its definition's {@code resume-on-restart} at resume time, through
+     * the declared agents' bundles; an agent ref no bundle names is not resumed. The lease store is the spec's when
+     * it has one. Without one the router builds a private in-memory store, so the resumer is given an empty one of its
+     * own: it then never sees a holder and leaves the "is a turn running?" question to the executor's check of the
+     * open turn, which answers it exactly — the lease look-up only saves a submission.
+     */
+    private static TurnResumer buildTurnResumer(AimonStackSpec spec, SessionRouter router, SessionRecordStore records,
+            List<AgentDescriptor> agentDescriptors) {
+        final SessionSpec session = spec.getSession();
+        if (!session.getTurnResumePolicy().isEnabled()) {
+            log.info("Turn resume is disabled by policy");
+            return null;
+        }
+        if (session.getTurnResumeLedger().isEmpty()) {
+            log.info("Turn resume inactive: no TurnResumeLedger is configured, so turns a shutdown cuts are not"
+                    + " continued after a restart (give a session backend's ledger to SessionSpec.turnResumeLedger)");
+            return null;
+        }
+        final Map<String, Boolean> resumes = new LinkedHashMap<>();
+        for (AgentDescriptor descriptor : agentDescriptors) {
+            resumes.merge(descriptor.getAgentRef(), descriptor.getBundle().getAgent().getMetadata().isResumeOnRestart(),
+                    Boolean::logicalAnd);
+        }
+        return TurnResumer
+                .builder(router, records, session.getLeaseStore().orElseGet(InMemorySessionLeaseStore::new),
+                        session.getTurnResumeLedger().get())
+                .policy(session.getTurnResumePolicy())
+                .agentAllowsResume(agentRef -> resumes.getOrDefault(agentRef, false))
+                .customizer(session.getWakeRequestCustomizer().orElse(WakeRequestCustomizer.NONE)).build();
     }
 
     /** The stack's monitor manager: the built-in sources plus the host's, over the stack's message queue. */

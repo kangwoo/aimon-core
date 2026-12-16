@@ -31,6 +31,8 @@ import at.aimon.core.agent.DefaultAgent;
 import at.aimon.core.agent.impl.AgentBundle;
 import at.aimon.core.agent.queue.InMemoryMessageQueueRepository;
 import at.aimon.core.agent.queue.MessageQueueRepository;
+import at.aimon.core.agent.session.resume.InMemoryTurnResumeLedger;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.store.InMemorySessionLogSegmentStore;
 import at.aimon.core.agent.session.store.InMemorySessionRecordStore;
 import at.aimon.core.agent.session.store.SessionLogSegmentStore;
@@ -49,6 +51,7 @@ import at.aimon.core.tools.monitor.MonitorRequest;
 import at.aimon.core.tools.monitor.MonitorSource;
 import at.aimon.core.tools.monitor.MonitorSourceFactory;
 import at.aimon.core.tools.monitor.MonitorStore;
+import at.aimon.session.routing.resume.TurnResumePolicy;
 import at.aimon.session.routing.wake.WakePolicy;
 
 /**
@@ -279,6 +282,73 @@ class AimonApplicationContributionsTest {
                 });
         minimal(workspace)
                 .run(ctx -> assertThat(ctx.getBean(AimonStackSpec.class).getSession().getWakePolicy()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("turn resume is on by default, with the policy's own defaults and no ledger")
+    void turnResumeDefaults(@TempDir Path workspace) {
+        minimal(workspace).run(ctx -> {
+            final SessionSpec session = ctx.getBean(AimonStackSpec.class).getSession();
+            final TurnResumePolicy policy = session.getTurnResumePolicy();
+            assertThat(policy.isEnabled()).isTrue();
+            assertThat(policy.getMaxAge()).isEqualTo(TurnResumePolicy.DEFAULT_MAX_AGE);
+            assertThat(policy.getMaxChain()).isEqualTo(TurnResumePolicy.DEFAULT_MAX_CHAIN);
+            assertThat(policy.getMaxAttempts()).isEqualTo(TurnResumePolicy.DEFAULT_MAX_ATTEMPTS);
+            assertThat(policy.getSweepInterval()).isEqualTo(TurnResumePolicy.DEFAULT_SWEEP_INTERVAL);
+            assertThat(session.getTurnResumeLedger()).isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("aimon.session.turn-resume.* binds into the session spec's policy")
+    void turnResumeSettingsReachTheSpec(@TempDir Path workspace) {
+        minimal(workspace)
+                .withPropertyValues("aimon.session.turn-resume.max-age=2h", "aimon.session.turn-resume.max-chain=4",
+                        "aimon.session.turn-resume.max-attempts=7", "aimon.session.turn-resume.sweep-interval=45s")
+                .run(ctx -> {
+                    final TurnResumePolicy policy = ctx.getBean(AimonStackSpec.class).getSession()
+                            .getTurnResumePolicy();
+                    assertThat(policy.isEnabled()).isTrue();
+                    assertThat(policy.getMaxAge()).isEqualTo(Duration.ofHours(2));
+                    assertThat(policy.getMaxChain()).isEqualTo(4);
+                    assertThat(policy.getMaxAttempts()).isEqualTo(7);
+                    assertThat(policy.getSweepInterval()).isEqualTo(Duration.ofSeconds(45));
+                });
+    }
+
+    @Test
+    @DisplayName("aimon.session.turn-resume.enabled=false gives the disabled policy")
+    void turnResumeCanBeSwitchedOff(@TempDir Path workspace) {
+        minimal(workspace).withPropertyValues("aimon.session.turn-resume.enabled=false")
+                .run(ctx -> assertThat(ctx.getBean(AimonStackSpec.class).getSession().getTurnResumePolicy().isEnabled())
+                        .isFalse());
+    }
+
+    @Test
+    @DisplayName("a max-age past the shared ledgers' expiry fails the context instead of starting")
+    void turnResumeMaxAgeIsCapped(@TempDir Path workspace) {
+        minimal(workspace).withPropertyValues("aimon.session.turn-resume.max-age=13h")
+                .run(ctx -> assertThat(ctx).hasFailed());
+    }
+
+    @Test
+    @DisplayName("a TurnResumeLedger bean reaches the session spec")
+    void turnResumeLedgerBeanReachesTheSpec(@TempDir Path workspace) {
+        minimal(workspace).withUserConfiguration(TurnResumeLedgerConfiguration.class)
+                .run(ctx -> assertThat(ctx.getBean(AimonStackSpec.class).getSession().getTurnResumeLedger())
+                        .containsSame(TurnResumeLedgerConfiguration.LEDGER));
+    }
+
+    /** Stands in for an application that shares the turn-resume ledger through its session backend. */
+    @Configuration(proxyBeanMethods = false)
+    static class TurnResumeLedgerConfiguration {
+
+        static final TurnResumeLedger LEDGER = new InMemoryTurnResumeLedger();
+
+        @Bean
+        TurnResumeLedger turnResumeLedger() {
+            return LEDGER;
+        }
     }
 
     /** Stands in for an application that offers its alarm stream as a monitor source. */

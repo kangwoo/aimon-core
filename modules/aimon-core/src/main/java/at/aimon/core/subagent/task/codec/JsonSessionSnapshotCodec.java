@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import at.aimon.core.agent.interrupt.InterruptReason;
 import at.aimon.core.agent.session.SessionId;
 import at.aimon.core.agent.session.store.SegmentId;
 import at.aimon.core.agent.session.transcript.LogOrigin;
@@ -26,6 +27,7 @@ import at.aimon.core.agent.session.transcript.SessionLogEntry;
 import at.aimon.core.agent.session.transcript.SessionLogFormat;
 import at.aimon.core.agent.session.transcript.SessionLogManifestEntry;
 import at.aimon.core.agent.session.transcript.SessionLogState;
+import at.aimon.core.agent.session.transcript.SessionOpenTurn;
 import at.aimon.core.agent.session.transcript.SessionRewindPoint;
 import at.aimon.core.agent.session.transcript.SessionSnapshot;
 import at.aimon.core.agent.session.transcript.SessionViewState;
@@ -123,6 +125,10 @@ public final class JsonSessionSnapshotCodec implements SessionSnapshotCodec {
     private static final String FIELD_SYSTEM_PROMPT = "systemPrompt";
     private static final String FIELD_MESSAGES = "messages";
     private static final String FIELD_REWIND_POINT = "rewindPoint";
+    private static final String FIELD_UNFINISHED = "openTurn";
+    private static final String FIELD_TOKEN = "turnToken";
+    private static final String FIELD_INTERRUPT_REASON = "interruptReason";
+    private static final String FIELD_IN_FLIGHT_TOOL_USES = "inFlightToolUses";
     private static final String FIELD_MESSAGE_COUNT = "messageCount";
     private static final String FIELD_USER_INPUT = "userInput";
     private static final String FIELD_SUBMIT_OPTIONS = "submitOptions";
@@ -270,6 +276,12 @@ public final class JsonSessionSnapshotCodec implements SessionSnapshotCodec {
                     node.set(FIELD_SUBMIT_OPTIONS, options);
                 }
             }
+            // Its own field, never folded into the rewind point: the point's position is checked before anything else
+            // is read, so a point without one would make a reader that predates this field refuse the whole record.
+            // Written only when there is one, so a session at rest encodes as it did before.
+            if (state.getOpenTurn().isPresent()) {
+                root.set(FIELD_UNFINISHED, encodeUnfinished(state.getOpenTurn().get()));
+            }
             return MAPPER.writeValueAsString(root);
         } catch (JsonProcessingException e) {
             throw new SessionSnapshotCodecException("Failed to encode session snapshot: " + e.getMessage(), e);
@@ -319,7 +331,8 @@ public final class JsonSessionSnapshotCodec implements SessionSnapshotCodec {
             throw new SessionSnapshotCodecException("Rewind point keeps " + keep + " of " + messages.size()
                     + " messages, which is not a position in this transcript");
         }
-        return SessionLogState.ofMessages(messages, decodeRewindPoint(pointNode, keep));
+        return SessionLogState.ofMessages(messages, decodeRewindPoint(pointNode, keep))
+                .withOpenTurn(decodeUnfinished(root.get(FIELD_UNFINISHED)));
     }
 
     /**
@@ -350,7 +363,8 @@ public final class JsonSessionSnapshotCodec implements SessionSnapshotCodec {
         }
         try {
             return SessionLogState.builder().entries(entries).nextSeq(nextSeq).floorSeq(floorSeq)
-                    .rewindPoint(decodeRewindPoint(pointNode, at)).format(SessionLogFormat.V2)
+                    .rewindPoint(decodeRewindPoint(pointNode, at))
+                    .openTurn(decodeUnfinished(root.get(FIELD_UNFINISHED))).format(SessionLogFormat.V2)
                     .viewState(decodeViewState(root.get(FIELD_VIEW_STATE)))
                     .manifest(decodeManifest(root.get(FIELD_MANIFEST))).build();
         } catch (IllegalArgumentException e) {
@@ -555,6 +569,56 @@ public final class JsonSessionSnapshotCodec implements SessionSnapshotCodec {
             // retry is one the user can re-issue. UserInputCodec.decodeOrText carries the full comparison.
             log.debug("Rewind point holds a user input this build cannot replay ({}); treating the turn as not"
                     + " retryable", e.getMessage());
+            return null;
+        }
+    }
+
+    private ObjectNode encodeUnfinished(SessionOpenTurn openTurn) {
+        final ObjectNode node = MAPPER.createObjectNode();
+        node.put(FIELD_TOKEN, openTurn.getTurnToken());
+        final ObjectNode options = SubmitOptionsCodec.encode(openTurn.getSubmitOptions());
+        if (options != null) {
+            node.set(FIELD_SUBMIT_OPTIONS, options);
+        }
+        openTurn.getInterruptReason().ifPresent(reason -> node.put(FIELD_INTERRUPT_REASON, reason.name()));
+        if (!openTurn.getInFlightToolUses().isEmpty()) {
+            final ArrayNode calls = node.putArray(FIELD_IN_FLIGHT_TOOL_USES);
+            for (ToolUse toolUse : openTurn.getInFlightToolUses()) {
+                calls.add(encodeToolUse(toolUse));
+            }
+        }
+        return node;
+    }
+
+    /**
+     * Reads the open turn, or nothing.
+     *
+     * <p>
+     * Forgiving for the reason {@link #decodeRewindPoint} is about its input: what an unreadable open turn costs is
+     * one turn's automatic resume, while throwing would cost the whole record — every backend turns a decode failure
+     * into a store exception, so the session could not be opened at all. A reason this build does not name reads as
+     * {@link InterruptReason#UNKNOWN}, which nothing resumes.
+     */
+    private SessionOpenTurn decodeUnfinished(JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return null;
+        }
+        try {
+            final List<ToolUse> calls = new ArrayList<>();
+            final JsonNode callsNode = node.get(FIELD_IN_FLIGHT_TOOL_USES);
+            if (callsNode != null && callsNode.isArray()) {
+                for (JsonNode call : callsNode) {
+                    calls.add(decodeToolUse(call));
+                }
+            }
+            return SessionOpenTurn.builder().turnToken(requiredText(node, FIELD_TOKEN))
+                    .submitOptions(SubmitOptionsCodec.decode(node.get(FIELD_SUBMIT_OPTIONS)))
+                    .interruptReason(node.hasNonNull(FIELD_INTERRUPT_REASON)
+                            ? InterruptReason.fromWireName(node.get(FIELD_INTERRUPT_REASON).asText())
+                            : null)
+                    .inFlightToolUses(calls).build();
+        } catch (RuntimeException e) {
+            log.debug("Open turn is unreadable ({}); treating the session as having none", e.getMessage());
             return null;
         }
     }

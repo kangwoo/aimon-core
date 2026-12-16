@@ -10,11 +10,13 @@ import java.util.Optional;
 
 import at.aimon.core.agent.SubmitOptions;
 import at.aimon.core.agent.input.UserInput;
+import at.aimon.core.agent.interrupt.InterruptReason;
 import at.aimon.core.agent.session.SessionId;
 import at.aimon.core.agent.session.store.SegmentId;
 import at.aimon.core.agent.session.store.SessionCheckpointMailbox;
 import at.aimon.core.llm.Message;
 import at.aimon.core.llm.Role;
+import at.aimon.core.llm.ToolUse;
 
 /**
  * The append-oriented, mutable session log of one session, as a running turn sees it.
@@ -134,6 +136,14 @@ public class TranscriptBuffer {
      * mid-turn checkpoint because a turn started would be a checkpoint for nothing.
      */
     private SessionRewindPoint rewindPoint;
+
+    /**
+     * The turn that began and has not completed (turn-resume design §3.1). Set and cleared with {@link #rewindPoint}
+     * at the turn's edges, but kept by {@link #replaceWith(List)}: compaction removes the entries the point addressed,
+     * not the fact that this turn is still open. Like the point, setting it at the turn's edges is bookkeeping; the
+     * in-flight tool calls it carries are the exception (see {@link #markToolsInFlight(List)}).
+     */
+    private SessionOpenTurn openTurn;
 
     /**
      * The seq the current execution's first entry received, or {@code -1} when there is no usable mark.
@@ -474,7 +484,7 @@ public class TranscriptBuffer {
      */
     public synchronized SessionLogState getLogState() {
         return SessionLogState.builder().entries(entries).nextSeq(nextSeq).floorSeq(floorSeq).rewindPoint(rewindPoint)
-                .format(format).viewState(viewState).manifest(manifest).build();
+                .openTurn(openTurn).format(format).viewState(viewState).manifest(manifest).build();
     }
 
     /**
@@ -692,6 +702,7 @@ public class TranscriptBuffer {
     public synchronized void clear() {
         systemPrompt = null;
         rewindPoint = null;
+        openTurn = null;
         viewState = SessionViewState.empty();
         ingestMark = -1;
         for (SessionLogManifestEntry line : manifest) {
@@ -849,6 +860,7 @@ public class TranscriptBuffer {
         buffer.viewState = state.getViewState();
         buffer.manifest.addAll(state.getManifest());
         buffer.rewindPoint = state.getRewindPoint().orElse(null);
+        buffer.openTurn = state.getOpenTurn().orElse(null);
         return buffer;
     }
 
@@ -875,6 +887,7 @@ public class TranscriptBuffer {
      */
     public synchronized void beginTurn(UserInput userInput, SubmitOptions submitOptions) {
         rewindPoint = SessionRewindPoint.of(nextSeq, userInput, submitOptions);
+        openTurn = SessionOpenTurn.begin(submitOptions);
     }
 
     /**
@@ -887,6 +900,63 @@ public class TranscriptBuffer {
      */
     public synchronized void endTurn() {
         rewindPoint = null;
+        openTurn = null;
+    }
+
+    /**
+     * Records why the open turn was interrupted, for a resumer to read (turn-resume design §3.1). Called when a turn
+     * ends interrupted, in place of {@link #endTurn()}. Bookkeeping only, like {@link #endTurn()}: the end-of-turn save
+     * right after carries it.
+     *
+     * @param reason
+     *            the reason (must not be null)
+     */
+    public synchronized void markInterrupted(InterruptReason reason) {
+        Objects.requireNonNull(reason, "reason must not be null");
+        if (openTurn != null) {
+            openTurn = openTurn.withInterruptReason(reason);
+        }
+    }
+
+    /**
+     * Records the tool calls about to execute (turn-resume design §3.2).
+     *
+     * <p>
+     * The executor commits an iteration's assistant message only after its tools returned, so a process that dies
+     * mid-tool leaves nothing of that iteration in the history — while the tool may already have acted. Recording the
+     * calls first lets the next turn restore them with an "outcome unknown" result. Unlike the turn-edge bookkeeping
+     * this notifies the dirty listener, because a checkpoint is the whole point.
+     *
+     * @param toolUses
+     *            the calls (must not be null)
+     */
+    public synchronized void markToolsInFlight(List<ToolUse> toolUses) {
+        Objects.requireNonNull(toolUses, "toolUses must not be null");
+        if (openTurn != null && !toolUses.isEmpty()) {
+            openTurn = openTurn.withInFlightToolUses(toolUses);
+            markDirty();
+        }
+    }
+
+    /**
+     * Clears what {@link #markToolsInFlight(List)} recorded, once the iteration's messages are committed. Notifies the
+     * dirty listener too: a checkpoint taken between the commit and this call holds both the messages and the record,
+     * and without a further one that state would stand until the next mutation.
+     */
+    public synchronized void clearToolsInFlight() {
+        if (openTurn != null && !openTurn.getInFlightToolUses().isEmpty()) {
+            openTurn = openTurn.withInFlightToolUses(List.of());
+            markDirty();
+        }
+    }
+
+    /**
+     * Returns the turn that began and has not completed, if any.
+     *
+     * @return the open turn, if any
+     */
+    public synchronized Optional<SessionOpenTurn> getOpenTurn() {
+        return Optional.ofNullable(openTurn);
     }
 
     /**
@@ -975,6 +1045,7 @@ public class TranscriptBuffer {
         final SessionRewindPoint rewound = rewindPoint;
         final long from = rewindPoint.getSeq();
         rewindPoint = null;
+        openTurn = null;
         while (!entries.isEmpty() && entries.get(entries.size() - 1).getSeq() >= from) {
             final int last = entries.size() - 1;
             entries.remove(last);

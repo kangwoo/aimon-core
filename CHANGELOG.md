@@ -7,6 +7,35 @@ Central is versioned independently).
 
 ## [Unreleased]
 
+### Added: turns a shutdown cut are continued after a restart or on a peer
+
+A session turn that `SessionRouter.closeGracefully` had to interrupt with `SYSTEM_SHUTDOWN` — still running when the
+drain timeout ran out — is continued once the node is back, or by a peer during a rolling deploy. It is continued, not
+rewound and resubmitted: the trail stays and a new turn opens with a fixed `<system-reminder key="turn-resume">` notice,
+so the model sees which tools already ran. Turns a person interrupted are still retried only by hand. Design:
+`docs/design/session/turn-resume.md`.
+
+- **On by default, but only with a ledger.** `SessionSpec.turnResume(TurnResumePolicy)` (default on) and
+  `SessionSpec.turnResumeLedger(TurnResumeLedger)`; with the starter `aimon.session.turn-resume.enabled` (default
+  `true`), `max-age`, `max-chain`, `max-attempts`, `sweep-interval` and a `TurnResumeLedger` bean. Without a ledger the
+  stack builds no resumer and logs one INFO line; the ledger must outlive the process, so use a session backend's:
+  `RedisTurnResumeLedger` (keys `{aimon:resume}:*`), `PostgresTurnResumeLedger` (new table `turn_resume_ledger`,
+  `V5__turn_resume_ledger.sql`; the unshipped `V5__indexes.sql` is now `V6__indexes.sql`), `MongoTurnResumeLedger` (new
+  `turn_resume_ledger` collection with its indexes in `init.js`). The contract is `AbstractTurnResumeLedgerContractTest`
+  in `aimon-session-testkit`.
+- **Per agent.** New AGENT.md frontmatter key `resume-on-restart` (unquoted boolean, default `true`;
+  `AgentMetadata.isResumeOnRestart()`), read at resume time. The camelCase `resumeOnRestart` is refused.
+- **Changed for every stack, ledger or not.** The session snapshot carries a new `openTurn` field while a turn is open
+  or was interrupted (older builds ignore it). An iteration that runs tools records its calls before running them and
+  clears them after, each raising a checkpoint. Every turn now answers a previous turn's unanswered `tool_use` with an
+  "Outcome unknown" result before it starts, instead of sending a history the providers refuse. When a shutdown cuts a
+  turn, the error results of calls it interrupted are prefixed "Interrupted by server shutdown while running".
+- **New API.** `LiveSession.currentInterruptReason()` (default empty); `SessionMetrics` callbacks
+  `onTurnResumeRegistered`, `onTurnResumeRegisterFailed`, `onTurnResumeSubmitted`, `onTurnResumeDropped`,
+  `onTurnResumeDeferred`, `onTurnResumeSettled` (all default no-ops); `TurnResumeAttributes` names the execution
+  attributes a resume turn carries (`aimon.resume.reason`, `aimon.resume.chain`, `aimon.resume.expect`) — an approval
+  handler that waits on a person can tell a resume turn by the first.
+
 ### Added / Changed: routine steps reference by id and JSON path, tolerate a failure, and refuse background calls
 
 Step references in a scheduled routine fail loudly instead of passing through as text, a step can declare that its

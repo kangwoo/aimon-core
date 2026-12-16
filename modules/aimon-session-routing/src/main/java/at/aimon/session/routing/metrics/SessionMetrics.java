@@ -2,7 +2,10 @@ package at.aimon.session.routing.metrics;
 
 import java.time.Duration;
 
+import at.aimon.core.agent.budget.CompletionReason;
+import at.aimon.core.agent.session.SessionId;
 import at.aimon.session.routing.SubmitDisposition;
+import at.aimon.session.routing.resume.TurnResumeDropReason;
 
 /**
  * Operational metric hooks for {@link at.aimon.session.routing.SessionRouter} (routing.md §14).
@@ -162,5 +165,53 @@ public interface SessionMetrics {
      * learned about duplication either — see {@code DefaultSessionRouter.Takeover}.
      */
     default void onReservationTakeOverRefused() {
+    }
+
+    /**
+     * Called when a forced shutdown recorded a turn it was about to cut in the turn-resume ledger (turn-resume design
+     * §5.2) — once per turn, on the node shutting down.
+     */
+    default void onTurnResumeRegistered() {
+    }
+
+    /** Called when a forced shutdown could not record a turn for resume; the shutdown went on. */
+    default void onTurnResumeRegisterFailed() {
+    }
+
+    /**
+     * Called when a {@code TurnResumer} submitted a resume turn.
+     *
+     * @param sessionId
+     *            the session (never null)
+     */
+    default void onTurnResumeSubmitted(SessionId sessionId) {
+    }
+
+    /**
+     * Called when a {@code TurnResumer} gave up on an entry without resuming it.
+     *
+     * @param reason
+     *            why (never null)
+     */
+    default void onTurnResumeDropped(TurnResumeDropReason reason) {
+    }
+
+    /**
+     * Called when a {@code TurnResumer} postponed an entry: the session's lease is held, the submit was refused, or
+     * the submitted turn is known not to have run.
+     */
+    default void onTurnResumeDeferred() {
+    }
+
+    /**
+     * Called when a submitted resume turn ended. A resume skipped because the session moved on since it was checked
+     * ends {@link CompletionReason#ABORTED}; a turn that failed without a result reports {@code null}.
+     *
+     * @param sessionId
+     *            the session (never null)
+     * @param completionReason
+     *            how the turn ended, or null when it produced no result
+     */
+    default void onTurnResumeSettled(SessionId sessionId, CompletionReason completionReason) {
     }
 }

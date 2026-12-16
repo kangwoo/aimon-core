@@ -113,6 +113,11 @@ final class LeasedLiveSession implements LiveSession {
     }
 
     @Override
+    public Optional<InterruptReason> currentInterruptReason() {
+        return delegate.currentInterruptReason();
+    }
+
+    @Override
     public SubmitOutcome offerAsync(String input, Consumer<AgentExecutionEvent> listener) {
         return delegate.offerAsync(input, listener);
     }

@@ -265,8 +265,8 @@ public final class LiveSessionCache {
         final AtomicBoolean miss = new AtomicBoolean(false);
         final SessionEntry entry = entries.get(id, k -> {
             miss.set(true);
-            return new SessionEntry(k, opener.open(k, agentRuntimeId, options, openAttributes), sessionClosedListener,
-                    this::refreshExpiry);
+            return new SessionEntry(k, agentRuntimeId, opener.open(k, agentRuntimeId, options, openAttributes),
+                    sessionClosedListener, this::refreshExpiry);
         });
         try {
             if (miss.get()) {
@@ -384,6 +384,7 @@ public final class LiveSessionCache {
      */
     public static final class SessionEntry {
         private final SessionId sessionId;
+        private final AgentRuntimeId agentRuntimeId;
         private final LiveSession session;
         private final Consumer<SessionId> onClosed;
         private final Consumer<SessionId> onLastPinReleased;
@@ -392,9 +393,10 @@ public final class LiveSessionCache {
         private boolean closeRequested;
         private boolean closed;
 
-        SessionEntry(SessionId sessionId, LiveSession session, Consumer<SessionId> onClosed,
-                Consumer<SessionId> onLastPinReleased) {
+        SessionEntry(SessionId sessionId, AgentRuntimeId agentRuntimeId, LiveSession session,
+                Consumer<SessionId> onClosed, Consumer<SessionId> onLastPinReleased) {
             this.sessionId = Objects.requireNonNull(sessionId, "sessionId must not be null");
+            this.agentRuntimeId = Objects.requireNonNull(agentRuntimeId, "agentRuntimeId must not be null");
             this.session = Objects.requireNonNull(session, "session must not be null");
             this.onClosed = Objects.requireNonNull(onClosed, "onClosed must not be null");
             this.onLastPinReleased = Objects.requireNonNull(onLastPinReleased, "onLastPinReleased must not be null");
@@ -402,6 +404,16 @@ public final class LiveSessionCache {
 
         public LiveSession getSession() {
             return session;
+        }
+
+        /**
+         * Returns the runtime this session was opened against. A cache hit hands back the open session whatever runtime
+         * the caller asked for, so this — not the request's — is the runtime the session's turns run on.
+         *
+         * @return the runtime id (never null)
+         */
+        public AgentRuntimeId getAgentRuntimeId() {
+            return agentRuntimeId;
         }
 
         /**

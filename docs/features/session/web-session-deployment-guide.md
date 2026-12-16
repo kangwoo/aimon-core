@@ -153,6 +153,8 @@ Postgres 를 쓰면 `V3__session_record_owner.sql` 을 먼저 적용한다(§2).
 
 **쉬는 세션 깨우기의 상한.** 깨우기(`aimon.session.wake.enabled`)를 켠 다중 노드 배포는 상한 카운터를 공유하는 `WakeLedger` 를 함께 준다 — 스타터에서는 빈으로, `AimonStackSpec` 에서는 `SessionSpec.wakeLedger(...)` 로. 주지 않으면 노드마다 따로 세므로, 모니터가 흩어진 세션은 노드 수만큼 상한을 받는다. 레코드와 같은 백엔드에 둔다: `RedisWakeLedger`, `PostgresWakeLedger`(테이블 `wake_ledger`, `V4__wake_ledger.sql`), `MongoWakeLedger`(컬렉션 `wake_ledger`, `init.js` 의 TTL 인덱스 포함). 직접 만든 백엔드의 계약은 `AbstractWakeLedgerContractTest` 에 있다. 설계: `docs/design/session/idle-wake.md` §7.
 
+**셧다운으로 끊긴 턴의 재개.** 드레인 시한 안에 끝나지 못해 `closeGracefully` 가 끊은 턴은, 노드가 다시 뜨거나 피어가 세션을 이어받을 때 그 흔적 위에서 이어 돈다 — 되감고 다시 내지 않으므로 이미 실행한 도구를 모델이 기억한다. 기본으로 켜져 있지만(`aimon.session.turn-resume.enabled: true` 가 기본, 스택에서는 `SessionSpec.turnResume(...)`) **프로세스보다 오래 사는 장부가 있어야 동작한다** — 스타터에서는 `TurnResumeLedger` 빈으로, `AimonStackSpec` 에서는 `SessionSpec.turnResumeLedger(...)` 로 준다. 장부가 없으면 기동 때 INFO 한 줄을 남기고 아무것도 하지 않는다. 레코드와 같은 백엔드에 둔다: `RedisTurnResumeLedger`, `PostgresTurnResumeLedger`(테이블 `turn_resume_ledger`, `V5__turn_resume_ledger.sql`), `MongoTurnResumeLedger`(컬렉션 `turn_resume_ledger`, `init.js` 의 인덱스 포함). 에이전트별로는 정의의 `resume-on-restart: false` 로 끈다. 재개 턴은 사람이 지켜보지 않는 턴이므로, 사람의 응답을 기다리는 승인 핸들러는 실행 속성 `TurnResumeAttributes.REASON` 으로 그것을 알아보고 즉시 거절하거나 시한을 둔다. 장부 쓰기는 끊기 직전에 하므로 `terminationGracePeriod` 는 드레인 시한에 그 시간을 더해 잡는다. 설계: `docs/design/session/turn-resume.md`.
+
 ---
 
 ## 3. 운영 조정값
@@ -237,7 +239,7 @@ public final class MicrometerSessionMetrics implements SessionMetrics {
 
 1. 수락 게이트가 즉시 뒤집힌다. 이후의 `submit()` 호출은 `IllegalStateException("SessionRouter is shutting down — refusing new submit")` 을 던진다.
 2. 라우터는 진행 중인 턴이 끝나기를 `timeout` 까지 기다린다.
-3. 시간이 다 되면 모든 활성 세션을 `InterruptReason.SYSTEM_SHUTDOWN` 으로 중단한다. 그리고 중단된 턴이 마지막 이벤트를 낼 수 있게 짧은 유예 창을 기다린다.
+3. 시간이 다 되면 모든 활성 세션을 `InterruptReason.SYSTEM_SHUTDOWN` 으로 중단한다. 그리고 중단된 턴이 마지막 이벤트를 낼 수 있게 짧은 유예 창을 기다린다. 턴 재개 장부가 있으면 중단 **직전에** 남은 턴을 거기 적는다 — 다른 노드나 재시작한 이 노드가 이어 하도록.
 4. 강제 종료 경로가 돈다(캐시, 실행기, 스케줄러, 구독).
 5. 모든 턴이 `timeout` 안에 빠졌으면 `true`, 아니면 `false` 를 돌려준다.
 

@@ -407,7 +407,8 @@ delete 와 피어의 `EVICT` 수신도 같은 일을 한다.
 
 1. 새 제출 거부(`submit` 은 `IllegalStateException`)
 2. 진행 중 턴 완료 대기(`closeGracefully(timeout)`)
-3. 타임아웃 후 남은 턴에 `interrupt(SYSTEM_SHUTDOWN)`
+3. 타임아웃 후 남은 턴에 `interrupt(SYSTEM_SHUTDOWN)`. 턴 재개 장부가 꽂혀 있으면 그 **직전에** 남은 턴을 장부에 적는다 —
+   다른 사유로 이미 끊긴 턴은 빼고, 쓰기 실패는 삼킨다([`turn-resume.md` §5.2](turn-resume.md#52-적는-자리--라우터의-셧다운))
 4. 모든 핸들 close
 5. 이 노드가 쥔 리스를 명시적으로 반납 — 다른 노드가 만료를 기다리지 않게. 실패는 삼킨다(어차피 TTL 로 풀린다)
 6. publisher `onComplete`, 시그널 구독 해제, 스케줄러 종료

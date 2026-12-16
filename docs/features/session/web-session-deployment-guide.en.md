@@ -1,6 +1,6 @@
 ---
 translated_from: docs/features/session/web-session-deployment-guide.md
-source_commit: a90a90b4
+source_commit: 03b8a8d4
 ---
 
 # Web Session Manager — Deployment & Operations Guide
@@ -165,6 +165,8 @@ When implementing your own backends, each SPI interface's javadoc states the con
 
 **Caps for waking idle sessions.** A multi-node deployment that turns waking on (`aimon.session.wake.enabled`) also gives it a `WakeLedger` that shares the caps' counters — as a bean with the starter, through `SessionSpec.wakeLedger(...)` with `AimonStackSpec`. Without one each node counts on its own, so a session whose monitors are spread out gets the caps once per node. Put it on the same backend as the records: `RedisWakeLedger`, `PostgresWakeLedger` (table `wake_ledger`, `V4__wake_ledger.sql`), `MongoWakeLedger` (collection `wake_ledger`, with the TTL index in `init.js`). The contract for a custom backend is in `AbstractWakeLedgerContractTest`. Design: `docs/design/session/idle-wake.md` §7.
 
+**Continuing turns a shutdown cut.** A turn that did not finish within the drain timeout, and that `closeGracefully` therefore cut, runs on from its trail once the node is back or a peer picks the session up — it is continued, not rewound and resubmitted, so the model remembers the tools it already ran. It is on by default (`aimon.session.turn-resume.enabled: true` by default; `SessionSpec.turnResume(...)` on a stack) **but works only with a ledger that outlives the process** — a `TurnResumeLedger` bean with the starter, `SessionSpec.turnResumeLedger(...)` with `AimonStackSpec`. Without one the stack logs one INFO line at start and does nothing. Put it on the same backend as the records: `RedisTurnResumeLedger`, `PostgresTurnResumeLedger` (table `turn_resume_ledger`, `V5__turn_resume_ledger.sql`), `MongoTurnResumeLedger` (collection `turn_resume_ledger`, with the indexes in `init.js`). An agent opts out with `resume-on-restart: false` in its definition. A resume turn has nobody watching it, so an approval handler that waits on a person tells it apart by the execution attribute `TurnResumeAttributes.REASON` and refuses at once or sets a deadline. The ledger is written just before turns are cut, so size `terminationGracePeriod` as the drain timeout plus that write. Design: `docs/design/session/turn-resume.md`.
+
 ---
 
 ## 3. Operational Tunables
@@ -249,7 +251,7 @@ Hooks fire on the thread that emits the underlying event (turn executor, schedul
 
 1. The acceptance gate flips immediately. Subsequent `submit()` calls throw `IllegalStateException("SessionRouter is shutting down — refusing new submit")`.
 2. The router waits up to `timeout` for in-flight turns to finish.
-3. If the timeout elapses, every active session is interrupted with `InterruptReason.SYSTEM_SHUTDOWN`. The router then waits a brief grace window for the interrupted turns to publish their terminal events.
+3. If the timeout elapses, every active session is interrupted with `InterruptReason.SYSTEM_SHUTDOWN`. The router then waits a brief grace window for the interrupted turns to publish their terminal events. With a turn-resume ledger, the surviving turns are recorded there **just before** they are interrupted — for another node, or this one after a restart, to continue.
 4. The hard-close path runs (cache, executors, schedulers, subscriptions).
 5. Returns `true` if all turns drained inside `timeout`, `false` otherwise.
 

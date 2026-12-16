@@ -25,7 +25,8 @@
 것이 되기 때문이다. 그래서 재시도는 먼저 흔적을 걷어 낸다 — `LiveSession.retryLastTurn()`.
 
 흔적은 누군가 재시도를 요청할 때만 걷는다. 중단 뒤 자동으로 재시도하지 않는다 — 사용자 의도(abort 인지 retry 인지)가 모호하기
-때문이다([`interrupt.md` §13](../agent-execution/interrupt.md#13-의도적으로-제외한-것)).
+때문이다([`interrupt.md` §13](../agent-execution/interrupt.md#13-의도적으로-제외한-것)). 셧다운이 끊은 턴은 다르다 — 그 턴은 흔적을
+**걷지 않고** 그 위에서 이어 한다. 그 장치는 [`turn-resume.md`](turn-resume.md) 이고, 되감기 지점과 따로 `SessionOpenTurn` 을 둔다.
 
 ---
 
@@ -111,6 +112,9 @@ in-place 경로(v1 쓰기 모드, 그리고 v2 전사가 뷰 모드를 쓸 수 �
 그냥 두면 엉뚱한 자리로 되감는 정도가 아니다. 지점이 `floorSeq` 아래에 놓이고, 그 위치는 전사를 재구성하는 자리에서 검증되므로
 (§3) 턴 종료 저장이 던지고, 그것을 `saveSilently` 가 삼켜서 **그 턴의 이력 전체가 말없이 사라진다.** 그 턴 하나를 재시도할 수 없게
 되는 것이 정직한 대가다.
+
+같은 자리에서 열린 턴(`SessionOpenTurn`)은 버리지 않는다. 그것은 로그의 주소가 아니라 "이 턴이 아직 끝나지 않았다" 는 기록이고,
+압축이 그 사실을 바꾸지 않기 때문이다([`turn-resume.md` §3.1](turn-resume.md#31-열린-턴--sessionopenturn)).
 
 ### 6.2 뷰 모드에서는 지점이 살고, rewind 가 요약 span 을 자른다
 

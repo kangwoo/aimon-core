@@ -75,6 +75,7 @@ public final class MarkdownAgentDefinitionParser implements AgentDefinitionParse
     private static final String FRONTMATTER_DELIMITER = "---";
 
     private static final String CONTEXT_KEY = "context";
+    private static final String RESUME_ON_RESTART_KEY = "resume-on-restart";
     private static final String CONTEXT_MAX_WINDOW_TOKENS = "max-window-tokens";
     private static final String CONTEXT_AUTO_COMPACT_RATIO = "auto-compact-ratio";
     private static final String CONTEXT_ACCEPTED_KEYS = "'" + CONTEXT_MAX_WINDOW_TOKENS + "' and '"
@@ -144,11 +145,12 @@ public final class MarkdownAgentDefinitionParser implements AgentDefinitionParse
 
             final Map<String, String> attributes = extractAttributes(frontmatter);
             final ProgrammaticToolSettings programmatic = extractProgrammatic(frontmatter);
+            final Boolean resumeOnRestart = extractResumeOnRestart(frontmatter);
 
             return AgentDefinition.builder().name(name).version(version).model(model).maxIterations(maxIterations)
                     .systemPrompt(body).tags(tags).variables(variables).allowedTools(allowedTools)
                     .contextEngine(contextEngine).contextPolicy(contextPolicy).attributes(attributes)
-                    .programmatic(programmatic).build();
+                    .programmatic(programmatic).resumeOnRestart(resumeOnRestart).build();
         } catch (AgentDefinitionParseException e) {
             throw e;
         } catch (Exception e) {
@@ -201,6 +203,35 @@ public final class MarkdownAgentDefinitionParser implements AgentDefinitionParse
         } catch (IllegalArgumentException e) {
             throw new AgentDefinitionParseException("Invalid 'context-engine' value: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Extracts {@code resume-on-restart}: whether a turn of this agent that a shutdown cut is continued automatically
+     * ({@code docs/design/session/turn-resume.md} §8.1).
+     *
+     * <p>
+     * The first boolean key of an agent's frontmatter, read by the rule the rest of this parser follows: a key that is
+     * present must hold a value the parser can use. Only a YAML boolean is one — a quoted {@code "false"}, a number or
+     * an empty value is an error, because reading any of them as a default would resume the turns of an agent whose
+     * author believes they opted out. Spelled like {@code context-engine}, and for the same reason a camelCase
+     * {@code resumeOnRestart} is an error rather than an unknown key ignored.
+     *
+     * @return the value, or {@code null} when the key is absent (the default, {@code true})
+     */
+    private static Boolean extractResumeOnRestart(Map<String, Object> frontmatter) {
+        if (frontmatter.containsKey("resumeOnRestart")) {
+            throw new AgentDefinitionParseException(
+                    "Unknown key 'resumeOnRestart'. The key is spelled '" + RESUME_ON_RESTART_KEY + "'.");
+        }
+        if (!frontmatter.containsKey(RESUME_ON_RESTART_KEY)) {
+            return null;
+        }
+        final Object raw = frontmatter.get(RESUME_ON_RESTART_KEY);
+        if (!(raw instanceof Boolean value)) {
+            throw new AgentDefinitionParseException(
+                    "Invalid '" + RESUME_ON_RESTART_KEY + "' value: " + raw + ". Expected true or false (unquoted).");
+        }
+        return value;
     }
 
     /**

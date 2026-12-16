@@ -30,6 +30,8 @@ import at.aimon.bootstrap.spec.VirtualFileSystemFactory;
 import at.aimon.core.agent.session.SessionLifecycleListener;
 import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.InMemoryTurnResumeLedger;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.signal.SessionSignalBus;
 import at.aimon.core.agent.session.store.InMemorySessionLogSegmentStore;
 import at.aimon.core.agent.session.store.InMemorySessionRecordStore;
@@ -457,6 +459,24 @@ class AimonSpecSliceTest {
                     assertThat(spec.getInbox()).contains(ThreeOfFourSpiConfiguration.INBOX);
                     assertThat(spec.getIdempotencyStore()).contains(IdempotencyStoreConfiguration.INSTANCE);
                     assertThat(spec.getSegmentStore()).contains(ApplicationSegmentStoreConfiguration.INSTANCE);
+                });
+    }
+
+    @Test
+    @DisplayName("distributed mode starts without a TurnResumeLedger, which is optional; with one it reaches the spec")
+    void distributedModeDoesNotRequireATurnResumeLedger(@TempDir Path workspace) {
+        final Class<?>[] complete = {ApplicationRecordStoreConfiguration.class,
+                ApplicationSegmentStoreConfiguration.class, ThreeOfFourSpiConfiguration.class,
+                IdempotencyStoreConfiguration.class};
+        distributedRunner(workspace).withUserConfiguration(complete).run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            assertThat(ctx.getBean(SessionSpec.class).getTurnResumeLedger()).isEmpty();
+        });
+        distributedRunner(workspace).withUserConfiguration(complete)
+                .withBean(TurnResumeLedger.class, InMemoryTurnResumeLedger::new).run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    assertThat(ctx.getBean(SessionSpec.class).getTurnResumeLedger())
+                            .containsSame(ctx.getBean(TurnResumeLedger.class));
                 });
     }
 

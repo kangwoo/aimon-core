@@ -15,6 +15,7 @@ import at.aimon.bootstrap.spec.SessionSpec;
 import at.aimon.core.agent.session.SessionLifecycleListener;
 import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.signal.SessionSignalBus;
 import at.aimon.core.agent.session.store.InMemorySessionLogSegmentStore;
 import at.aimon.core.agent.session.store.InMemorySessionRecordStore;
@@ -138,7 +139,8 @@ public class AimonSessionAutoConfiguration {
             ObjectProvider<SessionInbox> inboxes, ObjectProvider<IdempotencyStore> idempotencyStores,
             ObjectProvider<SessionLogSegmentStore> segmentStores,
             ObjectProvider<SessionLifecycleListener> lifecycleListeners, ObjectProvider<WakeLedger> wakeLedgers,
-            ObjectProvider<WakeRequestCustomizer> wakeRequestCustomizers, ConfigurableListableBeanFactory beanFactory) {
+            ObjectProvider<WakeRequestCustomizer> wakeRequestCustomizers,
+            ObjectProvider<TurnResumeLedger> turnResumeLedgers, ConfigurableListableBeanFactory beanFactory) {
         final AimonProperties.SessionProperties session = properties.getSession();
         final SessionSpec.Builder builder = SessionSpec.builder().drainTimeout(session.getShutdownDrainTimeout())
                 .idleTtl(session.getCache().getIdleTtl()).maxCachedSessions(session.getCache().getMaxEntries())
@@ -184,6 +186,10 @@ public class AimonSessionAutoConfiguration {
         builder.wake(session.getWake().toPolicy())
                 .wakeLedger(ApplicationBeans.resolve(wakeLedgers, WakeLedger.class, beanFactory, SESSION_SPEC_BEAN))
                 .wakeRequestCustomizer(wakeRequestCustomizers.getIfAvailable());
+        // Optional in every mode, DISTRIBUTED included: without a ledger turns are simply not resumed, and the stack
+        // says so once at start — unlike the four SPIs below, whose absence would split the cluster's view.
+        builder.turnResume(session.getTurnResume().toPolicy()).turnResumeLedger(
+                ApplicationBeans.resolve(turnResumeLedgers, TurnResumeLedger.class, beanFactory, SESSION_SPEC_BEAN));
 
         if (session.getMode() == DeploymentMode.DISTRIBUTED) {
             final List<String> missing = describeMissing(leaseStore, signalBus, inbox, idempotencyStore);

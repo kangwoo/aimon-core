@@ -3,11 +3,13 @@ package at.aimon.core.agent.impl.orca;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,6 +33,7 @@ import at.aimon.core.agent.AgentContentRenderer;
 import at.aimon.core.agent.AgentExecutor;
 import at.aimon.core.agent.AgentRuntimeId;
 import at.aimon.core.agent.InvokerType;
+import at.aimon.core.agent.SubmitOptions;
 import at.aimon.core.agent.artifact.ArtifactCollector;
 import at.aimon.core.agent.artifact.FileArtifact;
 import at.aimon.core.agent.budget.BudgetDecision;
@@ -74,9 +77,11 @@ import at.aimon.core.agent.quota.QuotaGuard;
 import at.aimon.core.agent.quota.QuotaGuardFactory;
 import at.aimon.core.agent.quota.QuotaResolutionContext;
 import at.aimon.core.agent.quota.QuotaViolation;
+import at.aimon.core.agent.session.resume.TurnResumeAttributes;
 import at.aimon.core.agent.session.transcript.LogOrigin;
 import at.aimon.core.agent.session.transcript.SessionLogReader;
 import at.aimon.core.agent.session.transcript.SessionLogSource;
+import at.aimon.core.agent.session.transcript.SessionOpenTurn;
 import at.aimon.core.agent.session.transcript.TranscriptBuffer;
 import at.aimon.core.agent.session.transcript.TranscriptManager;
 import at.aimon.core.agent.stream.AgentExecutionEvent;
@@ -133,6 +138,7 @@ import at.aimon.core.llm.LlmClient;
 import at.aimon.core.llm.LlmResponse;
 import at.aimon.core.llm.Message;
 import at.aimon.core.llm.MessageArtifact;
+import at.aimon.core.llm.Role;
 import at.aimon.core.llm.StopReason;
 import at.aimon.core.llm.TokenUsage;
 import at.aimon.core.llm.ToolDefinition;
@@ -279,6 +285,21 @@ public class OrcaAgentExecutor
      */
     static final String INTERRUPTED_TOOL_SKIP_MESSAGE = "Interrupted — skipped: the turn was cancelled before this "
             + "tool started";
+
+    /**
+     * The {@code tool_result} content given to a call the history shows no result for, because the process stopped
+     * while it ran (turn-resume design §4.2). The call may have acted; the model is told so rather than told it failed.
+     */
+    static final String UNKNOWN_OUTCOME_MESSAGE = "Outcome unknown — the process stopped while this tool call was "
+            + "running. It may or may not have taken effect.";
+
+    /**
+     * Put in front of the result of a call that was running when a server shutdown interrupted the turn (turn-resume
+     * design §4.3). What the tool returned then is the error of being interrupted, not the outcome of what it started
+     * — a remote operation may well carry on.
+     */
+    static final String SHUTDOWN_INTERRUPTED_PREFIX = "[Interrupted by server shutdown while running — the outcome is "
+            + "uncertain; verify before retrying]\n";
 
     /**
      * Tracing-span attribute key naming the {@link LoopTransitionReason} that re-entered this iteration. Present
@@ -1158,6 +1179,10 @@ public class OrcaAgentExecutor
         final Message userMessage = UserInputConverter.buildUserMessage(executionRequest.getUserInput());
         final TranscriptBuffer transcriptBuffer = transcriptManager.initialize(executionRequest.getSessionId(),
                 systemPrompt);
+        final OrcaAgentExecutionResult staleResume = prepareTurnStart(executionRequest, transcriptBuffer);
+        if (staleResume != null) {
+            return staleResume;
+        }
         // Mark where this turn starts before it adds anything at all. The synthetic context blocks below belong to
         // the turn as much as the user message does, so a retry that left them behind would inject a second copy on
         // a fresh conversation and leave an orphaned one on every other.
@@ -1167,7 +1192,8 @@ public class OrcaAgentExecutor
         // instead of as the text representation that is all a Message can be read back as. The options go with it,
         // because a turn is also who submitted it and under what context — replaying the words alone would run the
         // same request as a different caller.
-        transcriptBuffer.beginTurn(executionRequest.getUserInput(), executionRequest.getSubmitOptions());
+        transcriptBuffer.beginTurn(executionRequest.getUserInput(),
+                withoutResumePremise(executionRequest.getSubmitOptions()));
         // Same position, same fragility: a replaceWith between here and the finally invalidates both marks together.
         transcriptBuffer.markIngestPoint();
         // Inject the assembled USER_PREPEND / ATTACHMENT blocks (if any) as a synthetic <system-reminder> user
@@ -1253,13 +1279,8 @@ public class OrcaAgentExecutor
             // check, and exits that bypass the checkpoints entirely (an LlmClient that restores the flag and then
             // throws is the reachable example today).
             consumeLingeringInterrupt(scope, "turn end");
-            // A turn that was stopped leaves its mark in place, so the partial trail can be taken back out and the
-            // turn run again; any other outcome drops it. Cleared before the save rather than after, so what is
-            // persisted already says whether this session has something to retry — a process that dies between the
-            // two would otherwise leave a completed turn looking interrupted.
-            if (!finalisedAsInterrupted(turnResult)) {
-                transcriptBuffer.endTurn();
-            }
+            // Before the save, so what is persisted already says whether this session has a turn to retry or resume.
+            closeTurnMarks(scope, transcriptBuffer, turnResult);
             transcriptManager.saveSilently(transcriptBuffer);
             feedMemoryThenRearmInterrupt(scope, turnResult);
         }
@@ -1429,6 +1450,186 @@ public class OrcaAgentExecutor
         } catch (RuntimeException e) {
             log.warn("Memory sink threw at execution end; the execution is unaffected: {}", e.getMessage());
         }
+    }
+
+    /**
+     * What a turn does with the session before it marks its own start (turn-resume design §6.3, §4.2).
+     *
+     * <p>
+     * A resume turn carries the open turn it was checked against. Checked first, inside the session's turn
+     * serialization and before this turn changes anything: if another turn started — or the interrupted one was rewound
+     * — since the resumer looked, there is nothing to continue and the turn ends untouched.
+     *
+     * <p>
+     * Then the previous turn's trail, so what is added belongs before this turn's rewind point: a call the process
+     * died running, recorded but never committed, and a call committed without its result. Every turn, not only a
+     * resume: a history ending in an unanswered tool_use is refused by the providers whichever turn sends it next.
+     *
+     * @return the result to end a stale resume with, or {@code null} to run the turn
+     */
+    private static OrcaAgentExecutionResult prepareTurnStart(OrcaAgentExecutionRequest executionRequest,
+            TranscriptBuffer transcriptBuffer) {
+        final OrcaAgentExecutionResult staleResume = refuseStaleResume(executionRequest, transcriptBuffer);
+        if (staleResume == null) {
+            healUnansweredToolUses(transcriptBuffer);
+        }
+        return staleResume;
+    }
+
+    /**
+     * Leaves the turn's rewind point and open turn as its outcome says (turn-resume design §3.1). A turn that was
+     * stopped leaves its marks in place, so the partial trail can be taken back out and the turn run again — or
+     * continued; any other outcome drops them. Called before the save rather than after: a process that dies between
+     * the two would otherwise leave a completed turn looking interrupted.
+     *
+     * <ul>
+     * <li>A shutdown tripped and the turn did not finish on its own: kept, with the reason. A shutdown rarely lands
+     * between iterations — it aborts the LLM call or tool in flight, and the turn then ends as an ERROR result rather
+     * than INTERRUPTED. The failure is the shutdown's; dropping the marks would lose the resume it is the reason for.
+     * <li>Interrupted otherwise: kept, with the reason a resumer reads — a turn a person cut is not continued.
+     * <li>Any other outcome: dropped.
+     * </ul>
+     * INTERRUPTED with no reason to read (no coordinator was ever published) keeps the rewind point as before and
+     * leaves the open turn without a reason, which no resumer continues without a shutdown entry.
+     */
+    private static void closeTurnMarks(ExecutionScope scope, TranscriptBuffer transcriptBuffer,
+            OrcaAgentExecutionResult turnResult) {
+        final InterruptReason tripReason = scope.coordinator == null
+                ? null
+                : scope.coordinator.getSignal().getReason().orElse(null);
+        if (tripReason == InterruptReason.SYSTEM_SHUTDOWN && !finishedOnItsOwn(turnResult)) {
+            transcriptBuffer.markInterrupted(tripReason);
+        } else if (finalisedAsInterrupted(turnResult) && tripReason != null) {
+            transcriptBuffer.markInterrupted(tripReason);
+        } else if (!finalisedAsInterrupted(turnResult)) {
+            transcriptBuffer.endTurn();
+        }
+    }
+
+    /**
+     * Ends a resume turn at once when the session's open turn is no longer the one the resumer checked (turn-resume
+     * design §6.3): nothing is added, no model is called, and neither the rewind point nor the open turn changes.
+     *
+     * @return the result to return, or {@code null} when the turn is not a resume or its premise still holds
+     */
+    static OrcaAgentExecutionResult refuseStaleResume(OrcaAgentExecutionRequest executionRequest,
+            TranscriptBuffer transcriptBuffer) {
+        final Object expected = executionRequest.getExecutionAttributes().get(TurnResumeAttributes.EXPECT);
+        if (expected == null) {
+            return null;
+        }
+        final String current = transcriptBuffer.getOpenTurn().map(SessionOpenTurn::getTurnToken).orElse(null);
+        if (expected.toString().equals(current)) {
+            return null;
+        }
+        log.info("Resume of session {} skipped: its open turn is no longer the interrupted one the resumer checked",
+                transcriptBuffer.getSessionId());
+        final Instant now = Instant.now();
+        return OrcaAgentExecutionResult.failure(
+                "Resume skipped: the interrupted turn is no longer the session's open turn",
+                transcriptBuffer.toSnapshot(), buildExecutionMetadata(0, TokenUsage.empty(), now), List.of(),
+                CompletionReason.ABORTED);
+    }
+
+    /**
+     * Gives the previous turn's unanswered tool calls a result (turn-resume design §4.2): the calls the open turn
+     * recorded as running and the history does not hold — the process died before the iteration was committed — and
+     * the calls of a final assistant message no result follows. Calls the history already holds are skipped, so a
+     * checkpoint that caught both the committed iteration and its record does not restore it twice.
+     */
+    static void healUnansweredToolUses(TranscriptBuffer transcriptBuffer) {
+        final List<Message> history = transcriptBuffer.getMessages();
+        final Set<String> issued = new HashSet<>();
+        for (Message message : history) {
+            for (ToolUse toolUse : message.getToolUses()) {
+                issued.add(toolUse.getId());
+            }
+        }
+        final List<ToolUse> lost = new ArrayList<>();
+        for (ToolUse toolUse : transcriptBuffer.getOpenTurn().map(SessionOpenTurn::getInFlightToolUses)
+                .orElse(List.of())) {
+            if (!issued.contains(toolUse.getId())) {
+                lost.add(toolUse);
+            }
+        }
+        if (!lost.isEmpty()) {
+            transcriptBuffer.addMessage(Message.assistant("", lost));
+            transcriptBuffer.addMessage(Message.toolUseResults(unknownOutcomes(lost)));
+            log.info("Restored {} tool call(s) of session {} that were running when the process stopped", lost.size(),
+                    transcriptBuffer.getSessionId());
+            return;
+        }
+        if (!history.isEmpty()) {
+            final Message last = history.get(history.size() - 1);
+            if (last.getRole() == Role.ASSISTANT && last.hasToolUses()) {
+                transcriptBuffer.addMessage(Message.toolUseResults(unknownOutcomes(last.getToolUses())));
+                log.info("Answered {} tool call(s) of session {} left without a result when the process stopped",
+                        last.getToolUses().size(), transcriptBuffer.getSessionId());
+            }
+        }
+    }
+
+    private static List<ToolUseResult> unknownOutcomes(List<ToolUse> toolUses) {
+        final List<ToolUseResult> results = new ArrayList<>(toolUses.size());
+        for (ToolUse toolUse : toolUses) {
+            results.add(ToolUseResult.error(toolUse.getId(), UNKNOWN_OUTCOME_MESSAGE));
+        }
+        return results;
+    }
+
+    /**
+     * Marks the results of calls a server shutdown interrupted while they ran (turn-resume design §4.3). A call that
+     * never started already says so and a call that succeeded is left alone; an error produced once the shutdown
+     * tripped is most likely the tool's report of being interrupted, which reads as a definite failure to a model that
+     * would then start the operation again.
+     */
+    static List<ToolUseResult> markShutdownInterrupted(InterruptCoordinator coordinator, List<ToolUseResult> results) {
+        if (coordinator == null
+                || coordinator.getSignal().getReason().orElse(null) != InterruptReason.SYSTEM_SHUTDOWN) {
+            return results;
+        }
+        final List<ToolUseResult> marked = new ArrayList<>(results.size());
+        for (ToolUseResult result : results) {
+            // Only errors: a call that succeeded finished what it started, whether the shutdown came before or after.
+            // An error after a trip is most likely the tool's report of being interrupted; a call that failed on its
+            // own just before reads as uncertain, the safe direction.
+            marked.add(!result.isError() || INTERRUPTED_TOOL_SKIP_MESSAGE.equals(result.getContent())
+                    ? result
+                    : result.withContent(SHUTDOWN_INTERRUPTED_PREFIX + result.getContent()));
+        }
+        return marked;
+    }
+
+    /**
+     * Whether a turn reached an end of its own — an answer, or a limit it ran into — so that a shutdown tripping at the
+     * same moment did not cut it.
+     */
+    private static boolean finishedOnItsOwn(OrcaAgentExecutionResult result) {
+        if (result == null) {
+            return false;
+        }
+        return result.isSuccess() || switch (result.getCompletionReason()) {
+            case TRUNCATED, MAX_ITERATIONS, MAX_ITERATIONS_GRACE, TOKEN_BUDGET_EXCEEDED, COST_BUDGET_EXCEEDED,
+                    WALL_CLOCK_EXCEEDED, TOOL_CALL_BUDGET_EXCEEDED, QUOTA_EXCEEDED, BLOCKED, SUSPENDED ->
+                true;
+            default -> false;
+        };
+    }
+
+    /**
+     * The options a turn records for its retry and its resume, without the resume premise it was checked against
+     * (turn-resume design §6.3). The premise names the open turn this turn replaces; kept, a retry of this turn would
+     * carry it again and be refused against an open turn the rewind itself removed.
+     */
+    private static SubmitOptions withoutResumePremise(SubmitOptions options) {
+        if (!options.getExecutionAttributes().containsKey(TurnResumeAttributes.EXPECT)) {
+            return options;
+        }
+        final Map<String, Object> attributes = new LinkedHashMap<>(options.getExecutionAttributes());
+        attributes.remove(TurnResumeAttributes.EXPECT);
+        return SubmitOptions.builder().principal(options.getPrincipal().orElse(null))
+                .systemPromptVariables(options.getSystemPromptVariables()).executionAttributes(attributes)
+                .llmCallMetadata(options.getLlmCallMetadata().orElse(null)).build();
     }
 
     /**
@@ -2033,10 +2234,17 @@ public class OrcaAgentExecutor
                     // call was cut. Everything after this is the same for both: the assistant commit, the
                     // result commit, the stalled-iteration guard, the queue drain and the iteration-tail
                     // checks.
+                    // Recorded before they run: the assistant message below is committed only once they returned,
+                    // so a process that dies mid-tool would otherwise leave no trace of calls that may have acted
+                    // (turn-resume design §3.2).
+                    if (!truncated) {
+                        scope.transcriptBuffer.markToolsInFlight(response.getToolUses());
+                    }
                     final List<ToolUseResult> toolUseResults = truncated
                             ? refuseTruncatedToolUses(scope, response, iterationCount)
-                            : executeToolUses(scope, iterationToolContext, response.getToolUses(), iterationCount,
-                                    coordinator, sessionRegistry, languageNotice);
+                            : markShutdownInterrupted(coordinator,
+                                    executeToolUses(scope, iterationToolContext, response.getToolUses(), iterationCount,
+                                            coordinator, sessionRegistry, languageNotice));
 
                     // Collect artifacts produced during this iteration's tool execution and convert to
                     // MessageArtifact. One snapshot does the slicing — reading the collector twice (size, then
@@ -2052,6 +2260,7 @@ public class OrcaAgentExecutor
                     if (!toolUseResults.isEmpty()) {
                         scope.transcriptBuffer.addMessage(Message.toolUseResults(toolUseResults));
                     }
+                    scope.transcriptBuffer.clearToolsInFlight();
 
                     // Death-spiral guard (StalledIterationGuard, which a fork and a skill's loop share): an
                     // iteration that issued tool calls but had every one of them fail made no forward progress.

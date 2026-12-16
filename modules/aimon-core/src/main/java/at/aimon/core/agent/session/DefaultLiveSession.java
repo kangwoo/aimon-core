@@ -669,6 +669,23 @@ public final class DefaultLiveSession implements LiveSession {
         return turn == null ? Optional.empty() : Optional.of(turn.turnId);
     }
 
+    @Override
+    public Optional<InterruptReason> currentInterruptReason() {
+        final ActiveTurn turn = activeTurn.get();
+        if (turn == null) {
+            return Optional.empty();
+        }
+        final InterruptCoordinator coordinator = turn.coordinator;
+        if (coordinator != null) {
+            final Optional<InterruptReason> tripped = coordinator.getSignal().getReason();
+            if (tripped.isPresent()) {
+                return tripped;
+            }
+        }
+        final PendingInterrupt pending = turn.pendingInterrupt.get();
+        return pending == null ? Optional.empty() : Optional.of(pending.reason);
+    }
+
     /**
      * {@inheritDoc}
      *

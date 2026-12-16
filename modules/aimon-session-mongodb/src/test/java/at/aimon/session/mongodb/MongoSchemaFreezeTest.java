@@ -94,6 +94,10 @@ class MongoSchemaFreezeTest {
 
         // Frozen from birth: a rename resets every session's wake caps, and a streak cap that resets is no cap.
         assertThat(DocumentKeys.COLL_WAKE_LEDGER).isEqualTo("wake_ledger");
+
+        // Frozen from birth: the entries are written by a node shutting down and read by the next one to start,
+        // often on a newer build, so a rename strands exactly the turns the ledger exists to resume.
+        assertThat(DocumentKeys.COLL_TURN_RESUME_LEDGER).isEqualTo("turn_resume_ledger");
     }
 
     @Test
@@ -123,6 +127,11 @@ class MongoSchemaFreezeTest {
         assertThat(script).contains("ensureCollection(\"wake_ledger\")");
         // The TTL index is what bounds the collection: without it a document per session ever woken stays forever.
         assertThat(script).contains("target.wake_ledger.createIndex( { expiresAt: 1 }, "
+                + "{ name: \"ttl_expires_at\", expireAfterSeconds: 0 } );");
+        assertThat(script).contains("ensureCollection(\"turn_resume_ledger\")");
+        // findDue is a range query on dueAt; the TTL index bounds the collection like wake_ledger's.
+        assertThat(script).contains("target.turn_resume_ledger.createIndex( { dueAt: 1 }, { name: \"by_due_at\" } );");
+        assertThat(script).contains("target.turn_resume_ledger.createIndex( { expiresAt: 1 }, "
                 + "{ name: \"ttl_expires_at\", expireAfterSeconds: 0 } );");
 
         // The signal collection is capped, and that is not decoration: the change-stream bus depends on it. A rename

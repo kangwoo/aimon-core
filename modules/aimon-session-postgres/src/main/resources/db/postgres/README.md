@@ -7,7 +7,7 @@ auto-migration is explicitly out of scope.
 
 ## Apply procedure
 
-Recommended on a fresh database (apply in order — V1, V2, V3, then V4 if you need it):
+Recommended on a fresh database (apply in order — V1, V2, V3, then V4 and V5 if you need them):
 
 ```bash
 psql "$DATABASE_URL" -c 'CREATE SCHEMA IF NOT EXISTS aimon_session;'
@@ -19,6 +19,8 @@ psql "$DATABASE_URL" --set=search_path=aimon_session,public \
      -v ON_ERROR_STOP=1 -f V3__session_record_owner.sql
 psql "$DATABASE_URL" --set=search_path=aimon_session,public \
      -v ON_ERROR_STOP=1 -f V4__wake_ledger.sql
+psql "$DATABASE_URL" --set=search_path=aimon_session,public \
+     -v ON_ERROR_STOP=1 -f V5__turn_resume_ledger.sql
 ```
 
 ## Files
@@ -39,7 +41,12 @@ psql "$DATABASE_URL" --set=search_path=aimon_session,public \
   caps (`docs/design/session/idle-wake.md` §7). Every wake attempt rewrites `updated_at`,
   so deleting rows a day old resets only the streak of sessions quiet that long; do it on
   whatever schedule suits you.
-- `V5__indexes.sql` — **opt-in / future-work, not yet shipped**. Operators add
+- `V5__turn_resume_ledger.sql` — needed only when turns a shutdown cut are resumed
+  with a shared ledger (`PostgresTurnResumeLedger`), after V4. The `turn_resume_ledger`
+  table holding one row per cut turn until a node resumes or gives it up
+  (`docs/design/session/turn-resume.md` §5.1). The resumer deletes the rows it settles,
+  including those past its age bound, so the table needs no sweeping of its own.
+- `V6__indexes.sql` — **opt-in / future-work, not yet shipped**. Operators add
   this only when concrete monitoring thresholds trigger (see
   `docs/design/session/backends.md` §3.4).
 

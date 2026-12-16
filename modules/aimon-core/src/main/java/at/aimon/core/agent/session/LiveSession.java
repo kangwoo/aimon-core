@@ -385,6 +385,24 @@ public interface LiveSession extends AutoCloseable {
     }
 
     /**
+     * Returns why the running turn was interrupted, if it was: the reason of the first interrupt it received.
+     *
+     * <p>
+     * Interrupts are first-wins, so a later one changes nothing about a turn already being stopped. A router about to
+     * stop every turn for a shutdown reads this to leave out a turn a person stopped a moment earlier — its turn is the
+     * person's, not the shutdown's (turn-resume design §5.2). Like {@link #currentTurnId()}, a snapshot for that kind
+     * of decision, not a gate.
+     *
+     * <p>
+     * The default implementation returns {@link Optional#empty()}.
+     *
+     * @return the reason, or empty when idle or not interrupted (never null)
+     */
+    default Optional<InterruptReason> currentInterruptReason() {
+        return Optional.empty();
+    }
+
+    /**
      * Offers one turn of user input for execution, letting the session decide whether to run it now or defer it to the
      * message queue.
      *

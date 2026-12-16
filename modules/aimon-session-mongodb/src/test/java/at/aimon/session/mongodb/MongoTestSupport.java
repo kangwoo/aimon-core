@@ -64,7 +64,7 @@ public final class MongoTestSupport {
         for (String name : List.of(DocumentKeys.COLL_LOCKS, DocumentKeys.COLL_INBOX, DocumentKeys.COLL_IDEMPOTENCY,
                 DocumentKeys.COLL_SIGNALS, DocumentKeys.COLL_BACKGROUND_TASK, DocumentKeys.COLL_SESSION_RECORDS,
                 DocumentKeys.COLL_SESSION_LOG_SEGMENTS, DocumentKeys.COLL_SCHEDULED_TASK_INTERRUPTS,
-                DocumentKeys.COLL_WAKE_LEDGER, DocumentKeys.COLL_SCHEDULED_TASKS,
+                DocumentKeys.COLL_WAKE_LEDGER, DocumentKeys.COLL_TURN_RESUME_LEDGER, DocumentKeys.COLL_SCHEDULED_TASKS,
                 DocumentKeys.COLL_SCHEDULED_EXECUTION_GUARDS)) {
             try {
                 db.getCollection(name).drop();
@@ -117,6 +117,13 @@ public final class MongoTestSupport {
         // Spelled out for the same reason as the inbox index: it mirrors the one init.js declares.
         db.createCollection(DocumentKeys.COLL_WAKE_LEDGER);
         db.getCollection(DocumentKeys.COLL_WAKE_LEDGER).createIndex(Indexes.ascending("expiresAt"),
+                new IndexOptions().name("ttl_expires_at").expireAfter(0L, TimeUnit.SECONDS));
+
+        // Spelled out for the same reason as the inbox index: it mirrors the ones init.js declares.
+        db.createCollection(DocumentKeys.COLL_TURN_RESUME_LEDGER);
+        db.getCollection(DocumentKeys.COLL_TURN_RESUME_LEDGER).createIndex(Indexes.ascending("dueAt"),
+                new IndexOptions().name("by_due_at"));
+        db.getCollection(DocumentKeys.COLL_TURN_RESUME_LEDGER).createIndex(Indexes.ascending("expiresAt"),
                 new IndexOptions().name("ttl_expires_at").expireAfter(0L, TimeUnit.SECONDS));
     }
 }

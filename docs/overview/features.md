@@ -104,6 +104,7 @@ IMPORTANT: **세션(`SessionRecord`)과 라이브 세션(`LiveSession`)은 다�
 | 노드 간 세션 소유권 선출 + 펜싱 | `SessionLeaseStore`, `SessionStore.claim` | core |
 | 멀티 노드 라우팅 / 핸들 캐시 | `SessionRouter`, `LiveSessionCache`, `LiveSessionOpener` | `aimon-session-routing` |
 | 쉬는 세션 깨우기 (모니터 알림으로 턴 열기, opt-in) | `IdleSessionWaker`, `WakePolicy` · 상한 원장 `WakeLedger`(SPI 는 core, 공유 구현은 세션 백엔드) | `aimon-session-routing` |
+| 셧다운으로 끊긴 턴의 재개 (재시작 · 롤링 배포 뒤 이어 하기, 기본 켜짐) | `TurnResumer`, `TurnResumePolicy` · 장부 `TurnResumeLedger`(SPI 는 core, 공유 구현은 세션 백엔드) · 에이전트 키 `resume-on-restart` | `aimon-session-routing` |
 | MongoDB 백엔드 | — | `aimon-session-mongodb` |
 | PostgreSQL 백엔드 | — | `aimon-session-postgres` |
 | Redis 백엔드 | — | `aimon-session-redis` |

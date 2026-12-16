@@ -1,6 +1,6 @@
 ---
 translated_from: docs/overview/features.md
-source_commit: e94b5248
+source_commit: 8a42dc81
 ---
 
 # Feature Catalog
@@ -112,6 +112,7 @@ must survive goes on the record side. For the detailed rules see
 | session ownership election plus fencing between nodes | `SessionLeaseStore`, `SessionStore.claim` | core |
 | multi-node routing / handle cache | `SessionRouter`, `LiveSessionCache`, `LiveSessionOpener` | `aimon-session-routing` |
 | waking idle sessions (a turn per monitor event, opt-in) | `IdleSessionWaker`, `WakePolicy` · the caps' ledger `WakeLedger` (SPI in core, shared implementations in the session backends) | `aimon-session-routing` |
+| continuing turns a shutdown cut (after a restart or a rolling deploy, on by default) | `TurnResumer`, `TurnResumePolicy` · the ledger `TurnResumeLedger` (SPI in core, shared implementations in the session backends) · agent key `resume-on-restart` | `aimon-session-routing` |
 | MongoDB backend | — | `aimon-session-mongodb` |
 | PostgreSQL backend | — | `aimon-session-postgres` |
 | Redis backend | — | `aimon-session-redis` |

@@ -6,6 +6,7 @@ import java.util.List;
 import at.aimon.core.agent.session.SessionLifecycleListener;
 import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.signal.SessionSignalBus;
 import at.aimon.core.agent.session.store.SessionLogSegmentStore;
 import at.aimon.core.agent.session.store.SessionStore;
@@ -44,6 +45,7 @@ public final class SessionRouterConfig {
     private final SessionLogSegmentStore segmentStore;
     private final List<SessionLifecycleListener> lifecycleListeners;
     private final TurnAdmission turnAdmission;
+    private final TurnResumeLedger turnResumeLedger;
     private final boolean forwardSubmitsWhileDraining;
 
     private SessionRouterConfig(Builder builder) {
@@ -70,6 +72,7 @@ public final class SessionRouterConfig {
                 ? List.of()
                 : List.copyOf(builder.lifecycleListeners);
         this.turnAdmission = builder.turnAdmission == null ? TurnAdmission.alwaysAdmit() : builder.turnAdmission;
+        this.turnResumeLedger = builder.turnResumeLedger;
         this.forwardSubmitsWhileDraining = builder.forwardSubmitsWhileDraining;
     }
 
@@ -210,6 +213,15 @@ public final class SessionRouterConfig {
     }
 
     /**
+     * Where a forced shutdown records the turns it cuts, for a resumer to continue (turn-resume design §5.2).
+     *
+     * @return the ledger, or {@code null} when turns are not resumed
+     */
+    public TurnResumeLedger turnResumeLedger() {
+        return turnResumeLedger;
+    }
+
+    /**
      * What a draining node does with a submit it will not run: {@code true} delivers it to the shared inbox for a peer
      * to collect (the {@code DISTRIBUTED} answer), {@code false} refuses it with
      * {@link at.aimon.session.routing.exception.NodeDrainingException} (the {@code SINGLE_NODE} answer, where no peer
@@ -244,6 +256,7 @@ public final class SessionRouterConfig {
         private SessionLogSegmentStore segmentStore;
         private List<SessionLifecycleListener> lifecycleListeners;
         private TurnAdmission turnAdmission;
+        private TurnResumeLedger turnResumeLedger;
         private boolean forwardSubmitsWhileDraining = true;
 
         private Builder() {
@@ -351,6 +364,11 @@ public final class SessionRouterConfig {
 
         public Builder turnAdmission(TurnAdmission turnAdmission) {
             this.turnAdmission = turnAdmission;
+            return this;
+        }
+
+        public Builder turnResumeLedger(TurnResumeLedger turnResumeLedger) {
+            this.turnResumeLedger = turnResumeLedger;
             return this;
         }
 

@@ -104,6 +104,13 @@ public final class DocumentKeys {
      */
     public static final String COLL_WAKE_LEDGER = "wake_ledger";
 
+    /**
+     * Default collection holding the turns a shutdown cut until a node resumes them, one document per session
+     * (turn-resume §5.1). Frozen from its first deployment on — pinned by {@code MongoSchemaFreezeTest}: a rename
+     * strands exactly the entries a restarted fleet should resume.
+     */
+    public static final String COLL_TURN_RESUME_LEDGER = "turn_resume_ledger";
+
     /** Mongo {@code _id} field name. */
     public static final String F_ID = "_id";
 

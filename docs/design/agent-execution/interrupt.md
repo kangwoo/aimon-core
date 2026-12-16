@@ -473,8 +473,9 @@ BLOCKED 를 강제하지 않는 자문 체인(PostTool · OnStop · 세션/서�
   않는다. wrapper 는 `THREAD_INTERRUPT` 도구에만 적용한다.
 - **도구 내부 상태 rollback** — 파일 쓰기나 외부 API 호출을 중단하면 불완전 상태가 남을 수 있다. 이것은 도구 설계의 책임이지 중단
   기계의 책임이 아니다.
-- **인터럽트 이후 자동 재시도** — 사용자 의도(abort 인지 retry 인지)가 모호하므로 명시적 입력을 요구한다. 그 입력의 처리는
-  [`turn-retry.md`](../session/turn-retry.md) 다.
+- **사용자가 끊은 턴의 자동 재시도** — 사용자 의도(abort 인지 retry 인지)가 모호하므로 명시적 입력을 요구한다. 그 입력의 처리는
+  [`turn-retry.md`](../session/turn-retry.md) 다. 시스템이 끊은 턴(`SYSTEM_SHUTDOWN`)에는 의도를 가진 사람이 없으므로 이 근거가
+  성립하지 않는다 — 그 턴은 자동으로 이어 한다([`turn-resume.md`](../session/turn-resume.md)).
 
 ---
 
@@ -487,6 +488,7 @@ BLOCKED 를 강제하지 않는 자문 체인(PostTool · OnStop · 세션/서�
 | trip 권한 | coordinator 만. 도구는 읽기 전용 절반을 받는다(§3) | 신호 인터페이스에 trip 공개: 도구 결과나 LLM 응답이 세션을 중단시킬 경로가 생긴다 |
 | coordinator 수명 | 실행 1회(§4) | 세션 단위: 이전 턴의 SIGINT 가 새 턴에 영향 |
 | 설명의 지위 | 관측 전용, 정규화하되 거절하지 않음(§3.1) | 모델에 전달: 요청자 텍스트의 프롬프트 유입 경로. 이상한 설명 거절: 멈춰야 할 실행이 계속 돈다 |
+| 끊긴 턴의 자동 재실행 | 사용자가 끊은 턴은 하지 않고, 셧다운이 끊은 턴은 이어 한다(§13, [`turn-resume.md`](../session/turn-resume.md)) | 모두 자동 재시도: 사용자의 abort 를 덮는다. 모두 수동: 배포 한 번에 긴 턴이 조용히 멈춘 채 남는다 |
 | 도구 게이트 위치 | `toolRunner(...)` 의 per-tool 콜백(§7) | `executeToolUses` 의 for 루프: 병렬·eager 경로가 우회한다 |
 | 경계 검사 | 스레드 플래그를 무조건 소비하고 신호에 승격(§8.1, §8.2) | 승격 없는 소비, 비파괴 검사: §8.6 |
 | fail-open 우회의 방어 | 플래그 위생이 주 방어, 훅 실행기의 BLOCKED 답이 보완(§8.7) | 훅 실행기의 답만: §8.6. 예외 정책(`onException`)으로 매핑: 인터럽트는 훅의 실패가 아니다 |
