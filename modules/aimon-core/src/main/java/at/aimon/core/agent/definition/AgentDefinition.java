@@ -70,6 +70,7 @@ public final class AgentDefinition {
     private final ContextPolicy contextPolicy;
     private final Map<String, String> attributes;
     private final ProgrammaticToolSettings programmatic;
+    private final boolean resumeOnRestart;
 
     /**
      * AgentDefinition을 생성한다.
@@ -90,6 +91,7 @@ public final class AgentDefinition {
         contextPolicy = Objects.requireNonNullElse(builder.contextPolicy, ContextPolicy.none());
         attributes = builder.attributes != null ? DefinitionAttributes.copyOf(builder.attributes) : Map.of();
         programmatic = Objects.requireNonNullElse(builder.programmatic, ProgrammaticToolSettings.none());
+        resumeOnRestart = builder.resumeOnRestart == null || builder.resumeOnRestart;
     }
 
     /**
@@ -217,6 +219,15 @@ public final class AgentDefinition {
     }
 
     /**
+     * Returns the frontmatter's {@code resume-on-restart}: whether a turn a shutdown cut is continued automatically.
+     *
+     * @return {@code true} unless the frontmatter says {@code false}
+     */
+    public boolean isResumeOnRestart() {
+        return resumeOnRestart;
+    }
+
+    /**
      * Builder for constructing {@link AgentDefinition} instances.
      *
      * <p>
@@ -235,6 +246,7 @@ public final class AgentDefinition {
         private ContextPolicy contextPolicy;
         private Map<String, String> attributes;
         private ProgrammaticToolSettings programmatic;
+        private Boolean resumeOnRestart;
 
         /**
          * Sets when the agent's context is compacted.
@@ -385,6 +397,18 @@ public final class AgentDefinition {
          */
         public Builder programmatic(ProgrammaticToolSettings programmatic) {
             this.programmatic = programmatic;
+            return this;
+        }
+
+        /**
+         * Sets whether a turn a shutdown cut is continued automatically.
+         *
+         * @param resumeOnRestart
+         *            the value, or {@code null} for the default ({@code true})
+         * @return This builder for method chaining
+         */
+        public Builder resumeOnRestart(Boolean resumeOnRestart) {
+            this.resumeOnRestart = resumeOnRestart;
             return this;
         }
 

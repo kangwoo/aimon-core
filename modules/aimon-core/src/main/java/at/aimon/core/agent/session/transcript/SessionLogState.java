@@ -75,6 +75,7 @@ public final class SessionLogState {
     private final List<Message> messages;
 
     private final SessionRewindPoint rewindPoint;
+    private final SessionOpenTurn openTurn;
     private final SessionLogFormat format;
     private final SessionViewState viewState;
 
@@ -85,6 +86,7 @@ public final class SessionLogState {
         this.nextSeq = builder.nextSeq;
         this.floorSeq = builder.floorSeq;
         this.rewindPoint = builder.rewindPoint;
+        this.openTurn = builder.openTurn;
         this.format = Objects.requireNonNull(builder.format, "format cannot be null");
         this.viewState = Objects.requireNonNull(builder.viewState, "viewState cannot be null");
         if (floorSeq < 0 || floorSeq > nextSeq) {
@@ -239,7 +241,7 @@ public final class SessionLogState {
      */
     public Builder toBuilder() {
         return new Builder().entries(entries).nextSeq(nextSeq).floorSeq(floorSeq).rewindPoint(rewindPoint)
-                .format(format).viewState(viewState).manifest(manifest);
+                .openTurn(openTurn).format(format).viewState(viewState).manifest(manifest);
     }
 
     /**
@@ -281,6 +283,16 @@ public final class SessionLogState {
      */
     public Optional<SessionRewindPoint> getRewindPoint() {
         return Optional.ofNullable(rewindPoint);
+    }
+
+    /**
+     * Returns the turn that began and has not completed, if any (turn-resume design §3.1). Unlike the rewind point it
+     * has no position in the log and is not validated against one.
+     *
+     * @return the open turn, if any
+     */
+    public Optional<SessionOpenTurn> getOpenTurn() {
+        return Optional.ofNullable(openTurn);
     }
 
     /**
@@ -652,8 +664,9 @@ public final class SessionLogState {
         if (keep == entries.size() && !dropPoint && cutView.equals(viewState) && keptLines.size() == manifest.size()) {
             return this;
         }
+        // The open turn belongs to the turn the point marked; a cut that takes the turn back takes it too.
         return toBuilder().entries(entries.subList(0, keep)).rewindPoint(dropPoint ? null : rewindPoint)
-                .viewState(cutView).manifest(keptLines).build();
+                .openTurn(dropPoint ? null : openTurn).viewState(cutView).manifest(keptLines).build();
     }
 
     /**
@@ -674,8 +687,8 @@ public final class SessionLogState {
      * @return the cleared state (never null)
      */
     public SessionLogState clear() {
-        return toBuilder().entries(List.of()).floorSeq(nextSeq).rewindPoint(null).viewState(SessionViewState.empty())
-                .manifest(List.of()).build();
+        return toBuilder().entries(List.of()).floorSeq(nextSeq).rewindPoint(null).openTurn(null)
+                .viewState(SessionViewState.empty()).manifest(List.of()).build();
     }
 
     /**
@@ -692,6 +705,20 @@ public final class SessionLogState {
             return this;
         }
         return toBuilder().rewindPoint(newRewindPoint).build();
+    }
+
+    /**
+     * Returns this state carrying {@code newOpenTurn}.
+     *
+     * @param newOpenTurn
+     *            the open turn to carry, or null to drop the one held
+     * @return the state (never null)
+     */
+    public SessionLogState withOpenTurn(SessionOpenTurn newOpenTurn) {
+        if (Objects.equals(openTurn, newOpenTurn)) {
+            return this;
+        }
+        return toBuilder().openTurn(newOpenTurn).build();
     }
 
     /**
@@ -716,19 +743,20 @@ public final class SessionLogState {
         }
         return nextSeq == other.nextSeq && floorSeq == other.floorSeq && format == other.format
                 && entries.equals(other.entries) && Objects.equals(rewindPoint, other.rewindPoint)
-                && viewState.equals(other.viewState) && manifest.equals(other.manifest);
+                && Objects.equals(openTurn, other.openTurn) && viewState.equals(other.viewState)
+                && manifest.equals(other.manifest);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(nextSeq, floorSeq, entries, rewindPoint, format, viewState, manifest);
+        return Objects.hash(nextSeq, floorSeq, entries, rewindPoint, openTurn, format, viewState, manifest);
     }
 
     @Override
     public String toString() {
         return "SessionLogState{entries=" + entries.size() + ", floorSeq=" + floorSeq + ", nextSeq=" + nextSeq
-                + ", rewindable=" + (rewindPoint != null) + ", format=" + format
-                + (viewState.isEmpty() ? "" : ", viewState=" + viewState)
+                + ", rewindable=" + (rewindPoint != null) + (openTurn != null ? ", open=" + openTurn : "") + ", format="
+                + format + (viewState.isEmpty() ? "" : ", viewState=" + viewState)
                 + (manifest.isEmpty() ? "" : ", sealed=" + manifest.size()) + "}";
     }
 
@@ -739,6 +767,7 @@ public final class SessionLogState {
         private long nextSeq;
         private long floorSeq;
         private SessionRewindPoint rewindPoint;
+        private SessionOpenTurn openTurn;
         private SessionLogFormat format = SessionLogFormat.V1;
         private SessionViewState viewState = SessionViewState.empty();
         private List<SessionLogManifestEntry> manifest = List.of();
@@ -805,6 +834,16 @@ public final class SessionLogState {
          */
         public Builder rewindPoint(SessionRewindPoint rewindPoint) {
             this.rewindPoint = rewindPoint;
+            return this;
+        }
+
+        /**
+         * @param openTurn
+         *            the open turn (may be null)
+         * @return this builder
+         */
+        public Builder openTurn(SessionOpenTurn openTurn) {
+            this.openTurn = openTurn;
             return this;
         }
 

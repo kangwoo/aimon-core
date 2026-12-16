@@ -127,6 +127,22 @@ class RedisKeyPrefixFreezeTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    @DisplayName("the turn-resume keys still name the deployed entries and due index, in one cluster slot")
+    void turnResumeKeyLayoutIsFrozen() {
+        // Entries written by a node that shut down are read by the next one to start, often on a newer build: a
+        // rename here strands exactly the turns the ledger exists to resume. The hash tag is what lets one script
+        // write an entry and its due member together on Redis Cluster.
+        assertThat(RedisTurnResumeLedger.DEFAULT_KEY_PREFIX).isEqualTo("{aimon:resume}");
+        final RedisTurnResumeLedger ledger = new RedisTurnResumeLedger(connection());
+        assertThat(ledger.entryKey(SessionId.of("s-1"))).isEqualTo("{aimon:resume}:entry:s-1");
+        assertThat(ledger.dueKey()).isEqualTo("{aimon:resume}:due");
+        for (String id : new String[]{"s-1", "a}b", "{nested}", "}x"}) {
+            assertThat(SlotHash.getSlot(ledger.entryKey(SessionId.of(id)))).as(id)
+                    .isEqualTo(SlotHash.getSlot(ledger.dueKey()));
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static StatefulRedisConnection<String, String> connection() {
         return Mockito.mock(StatefulRedisConnection.class);

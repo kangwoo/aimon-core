@@ -265,6 +265,20 @@ public final class DefaultAgent implements Agent {
             return this;
         }
 
+        /**
+         * Sets whether a turn of this agent a shutdown cut is continued automatically (see
+         * {@link AgentMetadata#isResumeOnRestart()}).
+         *
+         * @param resumeOnRestart
+         *            {@code false} to opt out; the default is {@code true}
+         * @return This builder
+         */
+        public Builder resumeOnRestart(boolean resumeOnRestart) {
+            ensureMetadataBuilder();
+            this.metadataBuilder.resumeOnRestart(resumeOnRestart);
+            return this;
+        }
+
         private void ensureMetadataBuilder() {
             if (metadataBuilder == null) {
                 metadataBuilder = AgentMetadata.builder();

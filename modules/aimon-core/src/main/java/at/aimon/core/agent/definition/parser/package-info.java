@@ -62,6 +62,8 @@
  * <li><strong>maxIterations:</strong> Maximum ReAct loop iterations (integer, default: Integer.MAX_VALUE)</li>
  * <li><strong>model:</strong> LLM model configuration (object, default: default model config)</li>
  * <li><strong>variables:</strong> Template variables (map, default: empty map)</li>
+ * <li><strong>resume-on-restart:</strong> Whether a turn a shutdown cut is continued automatically (unquoted boolean,
+ * default: true)</li>
  * </ul>
  *
  * <h3>Model Configuration</h3>

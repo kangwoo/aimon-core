@@ -26,6 +26,7 @@ import at.aimon.core.scheduling.SchedulingEngine;
 import at.aimon.core.skill.policy.pending.PendingTurnReaper;
 import at.aimon.core.skill.policy.pending.PendingTurnRegistry;
 import at.aimon.session.routing.SessionRouter;
+import at.aimon.session.routing.resume.TurnResumer;
 
 /**
  * A running AIMON deployment — one object, holding everything {@link AimonStackBuilder} assembled.
@@ -80,6 +81,8 @@ public final class AimonStack implements AutoCloseable {
     private final PendingTurnReaper pendingTurnReaper;
     /** The store-wide orphan segment sweep, or null when the spec leaves it off. Closed on the teardown plan. */
     private final SegmentSweepSchedule segmentSweep;
+    /** The turn resumer, or null when turns are not resumed. Closed on the teardown plan. */
+    private final TurnResumer turnResumer;
     private final Map<AgentRuntimeId, VirtualFileSystem> fileSystems;
     private final AgentRuntimeId primaryRuntimeId;
     private final Map<AgentRuntimeId, OrcaAgentRuntime> runtimes;
@@ -96,7 +99,7 @@ public final class AimonStack implements AutoCloseable {
             PendingTurnReaper pendingTurnReaper, Map<AgentRuntimeId, VirtualFileSystem> fileSystems,
             AgentRuntimeId primaryRuntimeId, Map<AgentRuntimeId, OrcaAgentRuntime> runtimes,
             List<AgentDescriptor> agentDescriptors, AgentRuntimeResolver agentRuntimeResolver,
-            SegmentSweepSchedule segmentSweep, RuntimeDegradations degradations) {
+            SegmentSweepSchedule segmentSweep, TurnResumer turnResumer, RuntimeDegradations degradations) {
         this.spec = Objects.requireNonNull(spec, "spec must not be null");
         this.teardown = Objects.requireNonNull(teardown, "teardown must not be null");
         this.sessionRouter = Objects.requireNonNull(sessionRouter, "sessionRouter must not be null");
@@ -109,6 +112,7 @@ public final class AimonStack implements AutoCloseable {
         this.pendingTurnRegistry = Objects.requireNonNull(pendingTurnRegistry, "pendingTurnRegistry must not be null");
         this.pendingTurnReaper = Objects.requireNonNull(pendingTurnReaper, "pendingTurnReaper must not be null");
         this.segmentSweep = segmentSweep; // nullable — the sweep is opt-in
+        this.turnResumer = turnResumer; // nullable — needs a ledger
         this.fileSystems = Map.copyOf(Objects.requireNonNull(fileSystems, "fileSystems must not be null"));
         this.primaryRuntimeId = Objects.requireNonNull(primaryRuntimeId, "primaryRuntimeId must not be null");
         this.runtimes = Map.copyOf(runtimes);
@@ -381,6 +385,11 @@ public final class AimonStack implements AutoCloseable {
         agentRuntimeResolver.start();
         if (segmentSweep != null) {
             segmentSweep.start();
+        }
+        // After the registration above: a resume turn resolves its agent's runtime like any submit. Its first sweep
+        // is delayed anyway (TurnResumePolicy#getInitialDelay).
+        if (turnResumer != null) {
+            turnResumer.start();
         }
         log.info("AIMON stack started: agent runtime(s) {} registered", runtimes.keySet());
         return this;

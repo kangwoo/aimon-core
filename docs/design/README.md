@@ -57,6 +57,7 @@
 | [`idempotency.md`](session/idempotency.md) | 멱등 제출 — 매트릭스, 두 TTL 과 touch, 예약 홀더, 수집된 메시지의 넘겨받기(승리·거절·알 수 없음), 홀더 유실 회복과 고아 메시지 재-초인종 |
 | [`backends.md`](session/backends.md) | PostgreSQL · MongoDB · Redis 세 백엔드의 스키마·전달 메커니즘·보장 차이, 소유자와 세그먼트의 저장 모양, 선택 기준 |
 | [`turn-retry.md`](session/turn-retry.md) | 중단된 턴의 재시도와 되감기 — seq 로 적는 되감기 지점, 표시와 지우기, 평범한 턴으로서의 재시도, 컴팩션의 두 모드와 지점, 멀티모달 입력, `SubmitOptions` 보존 |
+| [`turn-resume.md`](session/turn-resume.md) | (IMPLEMENTED) 셧다운으로 끊긴 턴의 재개 — 되감지 않고 이어 하는 이유, 되감기 지점과 따로 둔 `SessionOpenTurn`(토큰 · 사유 · 실행 중 호출), 흔적 메우기, 라우터가 끊기 직전에 적는 `TurnResumeLedger`, 세대 조건부 장부와 조건부 실행, 에이전트별 `resume-on-restart` |
 
 ### tool — 도구 계약
 

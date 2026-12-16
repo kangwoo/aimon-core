@@ -47,6 +47,7 @@ public final class AgentMetadata {
     private final ContextPolicy contextPolicy;
     private final Map<String, String> attributes;
     private final ProgrammaticToolSettings programmatic;
+    private final boolean resumeOnRestart;
 
     private AgentMetadata(Builder builder) {
         this.name = Objects.requireNonNull(builder.name, "Agent name cannot be null");
@@ -61,6 +62,7 @@ public final class AgentMetadata {
         this.contextPolicy = Objects.requireNonNullElse(builder.contextPolicy, ContextPolicy.none());
         this.attributes = DefinitionAttributes.copyOf(builder.attributes);
         this.programmatic = Objects.requireNonNullElse(builder.programmatic, ProgrammaticToolSettings.none());
+        this.resumeOnRestart = builder.resumeOnRestart;
     }
 
     /**
@@ -175,6 +177,17 @@ public final class AgentMetadata {
         return programmatic;
     }
 
+    /**
+     * Returns whether a turn of this agent that a shutdown cut is continued automatically once the session is picked up
+     * again — by this node after a restart or by a peer during a rolling deploy — from AGENT.md frontmatter
+     * {@code resume-on-restart} ({@code docs/design/session/turn-resume.md} §8.1).
+     *
+     * @return {@code true} unless the agent opted out (the default is {@code true})
+     */
+    public boolean isResumeOnRestart() {
+        return resumeOnRestart;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -187,13 +200,14 @@ public final class AgentMetadata {
         return name.equals(that.name) && maxIterations == that.maxIterations && model.equals(that.model)
                 && tags.equals(that.tags) && allowedTools.equals(that.allowedTools)
                 && contextEngine == that.contextEngine && contextPolicy.equals(that.contextPolicy)
-                && attributes.equals(that.attributes) && programmatic.equals(that.programmatic);
+                && attributes.equals(that.attributes) && programmatic.equals(that.programmatic)
+                && resumeOnRestart == that.resumeOnRestart;
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(name, maxIterations, model, tags, allowedTools, contextEngine, contextPolicy, attributes,
-                programmatic);
+                programmatic, resumeOnRestart);
     }
 
     @Override
@@ -203,7 +217,8 @@ public final class AgentMetadata {
                 + (contextEngine != null ? ", contextEngine=" + contextEngine.configValue() : "")
                 + (contextPolicy.isEmpty() ? "" : ", contextPolicy=" + contextPolicy)
                 + (attributes.isEmpty() ? "" : ", attributes=" + attributes)
-                + (programmatic.isEnabled() ? ", programmatic=" + programmatic : "") + '}';
+                + (programmatic.isEnabled() ? ", programmatic=" + programmatic : "")
+                + (resumeOnRestart ? "" : ", resumeOnRestart=false") + '}';
     }
 
     /** Builder for AgentMetadata. */
@@ -216,6 +231,7 @@ public final class AgentMetadata {
         private ContextEngineKind contextEngine;
         private ContextPolicy contextPolicy;
         private ProgrammaticToolSettings programmatic;
+        private boolean resumeOnRestart = true;
         private Map<String, String> attributes = Map.of();
 
         private Builder() {
@@ -378,6 +394,19 @@ public final class AgentMetadata {
          */
         public Builder programmatic(ProgrammaticToolSettings programmatic) {
             this.programmatic = programmatic;
+            return this;
+        }
+
+        /**
+         * Sets whether a turn a shutdown cut is continued automatically (see
+         * {@link AgentMetadata#isResumeOnRestart()}).
+         *
+         * @param resumeOnRestart
+         *            {@code false} to opt out; the default is {@code true}
+         * @return This builder
+         */
+        public Builder resumeOnRestart(boolean resumeOnRestart) {
+            this.resumeOnRestart = resumeOnRestart;
             return this;
         }
 

@@ -1,6 +1,7 @@
 package at.aimon.session.testkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import at.aimon.core.agent.AgentExecutionResult;
 import at.aimon.core.agent.AgentRuntimeId;
+import at.aimon.core.agent.SubmitOptions;
 import at.aimon.core.agent.input.ImageInput;
 import at.aimon.core.agent.input.MultimodalInput;
 import at.aimon.core.agent.input.TextInput;
@@ -30,17 +32,25 @@ import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.idempotency.PutResult;
 import at.aimon.core.agent.session.inbox.InboundMessage;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeEntry;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.store.SessionLease;
 import at.aimon.core.agent.session.store.SessionLeaseStore;
+import at.aimon.core.agent.session.transcript.SessionLogState;
+import at.aimon.core.agent.session.transcript.SessionOpenTurn;
+import at.aimon.core.agent.session.transcript.SessionSnapshot;
 import at.aimon.core.agent.stream.AgentExecutionEvent;
 import at.aimon.core.agent.stream.InterruptedAt;
 import at.aimon.core.agent.stream.IterationStarted;
 import at.aimon.core.base.Principal;
+import at.aimon.core.llm.Message;
 import at.aimon.session.routing.ClusterSessionStatus;
 import at.aimon.session.routing.SessionRouter;
 import at.aimon.session.routing.SubmitDisposition;
 import at.aimon.session.routing.SubmitRequest;
 import at.aimon.session.routing.internal.DefaultSessionRouter;
+import at.aimon.session.routing.resume.TurnResumePolicy;
+import at.aimon.session.routing.resume.TurnResumer;
 
 /**
  * What two {@link SessionRouter} nodes owe each other over a shared backend, executed against each backend.
@@ -551,6 +561,178 @@ public abstract class AbstractMultiNodeSessionContractTest {
             Thread.sleep(50);
         }
         return false;
+    }
+
+    // ---- turn resume (docs/design/session/turn-resume.md) -------------------------------------------------------
+
+    /**
+     * The rolling-deploy path end to end over the real backend: node A's forced shutdown records the turn it cuts,
+     * leaves that turn's lease to lapse because the turn does not stop, and node B's resumer continues the session on
+     * B once the lease is gone. The open turn carries no reason — the cut turn never reached its end-of-turn save — so
+     * the resumer must wait out A's lease rather than race it.
+     */
+    @Test
+    @DisplayName("turn resume: A's forced shutdown records its running turn and B continues it once A's lease lapses")
+    void shutdownOnOneNodeIsResumedOnTheOther() throws Exception {
+        assumeTrue(backend().createTurnResumeLedger(extraCloseables::add) != null, "backend ships no ledger");
+        final TwoNodeSessionHarness nodes = newTurnResumeHarness();
+        final SessionId id = SessionId.of("c-resume-1");
+        final RecordingTestSession sessionA = startTurnOn(nodes.nodeA(), id);
+        openTurn(nodes, id, null);
+
+        nodes.nodeA().manager().closeGracefully(Duration.ofMillis(200));
+
+        final TurnResumeEntry entry = nodes.nodeB().turnResumeLedger().findDue(Instant.now().plusSeconds(60), 10)
+                .stream().filter(e -> e.getSessionId().equals(id)).findFirst().orElseThrow();
+        assertThat(entry.getReason()).isEqualTo(InterruptReason.SYSTEM_SHUTDOWN);
+        assertThat(entry.getInterruptedBy()).contains("node-A");
+        assertThat(entry.getAgentRef()).isEqualTo("alpha");
+        assertThat(sessionA.recordedInterrupts()).contains(InterruptReason.SYSTEM_SHUTDOWN);
+
+        final TurnResumer resumer = resumer(nodes.nodeB(), nodes, nodes.nodeB().turnResumeLedger());
+        final RecordingTestSession sessionB = sweepUntilResumed(resumer, nodes.nodeB(), id, 30_000L);
+        assertThat(sessionB.submittedInputs()).singleElement().asString().contains("key=\"turn-resume\"");
+
+        sessionB.completeWhenReady(RecordingTestSession.ok("continued"), 5_000L);
+        awaitLedgerEmpty(nodes.nodeB().turnResumeLedger(), id, 10_000L);
+        assertThat(sessionA.submittedInputs()).as("the node that shut down runs nothing more").hasSize(1);
+    }
+
+    /**
+     * The same move when the cut turn did reach its end-of-turn save: the open turn says SYSTEM_SHUTDOWN, so the
+     * resumer submits without looking at the lease, while A still holds it. The router has to carry that submission
+     * past A's lapsing lease and run it on B — the resumer does not wait for the lease itself.
+     */
+    @Test
+    @DisplayName("turn resume: a recorded SYSTEM_SHUTDOWN is submitted while A holds the lease and still runs on B")
+    void recordedShutdownIsForwardedAndRunsOnTheSurvivor() throws Exception {
+        assumeTrue(backend().createTurnResumeLedger(extraCloseables::add) != null, "backend ships no ledger");
+        final TwoNodeSessionHarness nodes = newTurnResumeHarness();
+        final SessionId id = SessionId.of("c-resume-2");
+        startTurnOn(nodes.nodeA(), id);
+        openTurn(nodes, id, InterruptReason.SYSTEM_SHUTDOWN);
+
+        nodes.nodeA().manager().closeGracefully(Duration.ofMillis(200));
+
+        final TurnResumer resumer = resumer(nodes.nodeB(), nodes, nodes.nodeB().turnResumeLedger());
+        final RecordingTestSession sessionB = sweepUntilResumed(resumer, nodes.nodeB(), id, 30_000L);
+        assertThat(sessionB.submittedInputs()).singleElement().asString().contains("key=\"turn-resume\"");
+        sessionB.completeWhenReady(RecordingTestSession.ok("continued"), 5_000L);
+        awaitLedgerEmpty(nodes.nodeB().turnResumeLedger(), id, 10_000L);
+    }
+
+    /**
+     * Two resumers on two connections sweeping the same due entry at the same moment: the ledger's claim lets exactly
+     * one of them submit, so the session runs one resume turn, not two.
+     */
+    @Test
+    @DisplayName("turn resume: two resumers racing for one entry submit exactly one resume turn")
+    void racingResumersSubmitOnce() throws Exception {
+        assumeTrue(backend().createTurnResumeLedger(extraCloseables::add) != null, "backend ships no ledger");
+        final TwoNodeSessionHarness nodes = newTurnResumeHarness();
+        final SessionId id = SessionId.of("c-resume-3");
+        final RecordingTestSession first = startTurnOn(nodes.nodeB(), id);
+        first.completeWhenReady(RecordingTestSession.ok("first"), 5_000L);
+        openTurn(nodes, id, InterruptReason.SYSTEM_SHUTDOWN);
+        nodes.nodeB().turnResumeLedger()
+                .register(TurnResumeEntry.builder().sessionId(id).agentRef("alpha")
+                        .reason(InterruptReason.SYSTEM_SHUTDOWN).interruptedAt(Instant.now()).interruptedBy("node-gone")
+                        .build());
+        final TurnResumer onA = resumer(nodes.nodeA(), nodes, backend().createTurnResumeLedger(extraCloseables::add));
+        final TurnResumer onB = resumer(nodes.nodeB(), nodes, backend().createTurnResumeLedger(extraCloseables::add));
+
+        final CountDownLatch go = new CountDownLatch(1);
+        final Thread a = new Thread(() -> {
+            awaitQuietly(go);
+            onA.sweepNow();
+        });
+        final Thread b = new Thread(() -> {
+            awaitQuietly(go);
+            onB.sweepNow();
+        });
+        a.start();
+        b.start();
+        go.countDown();
+        a.join(10_000L);
+        b.join(10_000L);
+        Thread.sleep(1_000L);
+
+        assertThat(resumeTurnsOn(nodes.nodeA(), id) + resumeTurnsOn(nodes.nodeB(), id))
+                .as("exactly one resume turn across both nodes").isEqualTo(1);
+    }
+
+    private TwoNodeSessionHarness newTurnResumeHarness() {
+        harness = TwoNodeSessionHarness.withTurnResume(backend(), Duration.ofSeconds(2), Duration.ofMillis(500),
+                Duration.ofSeconds(1), Duration.ofSeconds(2));
+        return harness;
+    }
+
+    private static RecordingTestSession startTurnOn(TwoNodeSessionHarness.Node node, SessionId id) throws Exception {
+        final SubmitDisposition started = node.manager().submit(SubmitRequest.builder().sessionId(id).agentRef("alpha")
+                .userInput("deploy").initiator(Principal.user("tester")).owner(Principal.user("alice")).build());
+        assertThat(started.getKind()).isEqualTo(SubmitDisposition.Kind.EXECUTED_LOCALLY);
+        final RecordingTestSession session = awaitSession(node, id, 2_000L);
+        assertThat(session).isNotNull();
+        assertThat(session.awaitTurnStarted(2_000L)).isTrue();
+        return session;
+    }
+
+    /** Writes what the executor would have checkpointed for the running turn: its open turn, with the given reason. */
+    private static void openTurn(TwoNodeSessionHarness nodes, SessionId id, InterruptReason reason) {
+        nodes.sharedRepository().mergeFromSnapshot(SessionSnapshot.fromLog(id, "sys",
+                SessionLogState.ofMessages(List.of(Message.user("deploy")), null)
+                        .withOpenTurn(SessionOpenTurn.builder().turnToken("tok-" + id.value())
+                                .submitOptions(SubmitOptions.builder().principal(Principal.user("alice")).build())
+                                .interruptReason(reason).build())));
+    }
+
+    private static TurnResumer resumer(TwoNodeSessionHarness.Node node, TwoNodeSessionHarness nodes,
+            TurnResumeLedger ledger) {
+        return TurnResumer.builder(node.manager(), nodes.sharedRepository(), node.leaseStore(), ledger).policy(
+                TurnResumePolicy.builder().retryDelay(Duration.ofMillis(300)).claimTtl(Duration.ofSeconds(20)).build())
+                .build();
+    }
+
+    private static RecordingTestSession sweepUntilResumed(TurnResumer resumer, TwoNodeSessionHarness.Node node,
+            SessionId id, long millis) throws InterruptedException {
+        final long deadline = System.nanoTime() + Duration.ofMillis(millis).toNanos();
+        while (System.nanoTime() < deadline) {
+            resumer.sweepNow();
+            final RecordingTestSession session = node.session(id);
+            if (session != null && session.awaitTurnStarted(200L)) {
+                return session;
+            }
+            Thread.sleep(200L);
+        }
+        throw new AssertionError("no resume turn started on " + node.nodeId() + " within " + millis + "ms");
+    }
+
+    private static void awaitLedgerEmpty(TurnResumeLedger ledger, SessionId id, long millis)
+            throws InterruptedException {
+        final long deadline = System.nanoTime() + Duration.ofMillis(millis).toNanos();
+        while (System.nanoTime() < deadline) {
+            final boolean present = ledger.update(id, e -> e).isPresent();
+            if (!present) {
+                return;
+            }
+            Thread.sleep(50L);
+        }
+        throw new AssertionError("the ledger still holds an entry for " + id + " after " + millis + "ms");
+    }
+
+    private static long resumeTurnsOn(TwoNodeSessionHarness.Node node, SessionId id) {
+        final RecordingTestSession session = node.session(id);
+        return session == null
+                ? 0
+                : session.submittedInputs().stream().filter(input -> input.contains("key=\"turn-resume\"")).count();
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static RecordingTestSession awaitSession(TwoNodeSessionHarness.Node node, SessionId id, long millis)

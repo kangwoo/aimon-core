@@ -36,6 +36,20 @@ target.wake_ledger.createIndex(
     { name: "ttl_expires_at", expireAfterSeconds: 0 }
 );
 
+// turn_resume_ledger holds the turns a shutdown cut, one document per session, until a node resumes them
+// (MongoTurnResumeLedger). Needed only when cut turns are resumed with a shared ledger. by_due_at answers
+// findDue as one range query; a document expires a day after its last write (expiresAt, set by the ledger),
+// by which time it is past any resume age bound.
+ensureCollection("turn_resume_ledger");
+target.turn_resume_ledger.createIndex(
+    { dueAt: 1 },
+    { name: "by_due_at" }
+);
+target.turn_resume_ledger.createIndex(
+    { expiresAt: 1 },
+    { name: "ttl_expires_at", expireAfterSeconds: 0 }
+);
+
 // scheduled_task_interrupts is the change-stream channel for MongoScheduledTaskInterruptBus: one tiny
 // document per stop request. Capped so it never needs sweeping; nodes read the requests from the change
 // stream, not from the collection, so the size bounds storage only (1 MiB is several thousand requests).

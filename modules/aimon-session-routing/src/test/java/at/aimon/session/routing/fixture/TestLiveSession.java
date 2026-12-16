@@ -382,6 +382,18 @@ public final class TestLiveSession implements LiveSession {
         return List.copyOf(submittedTurnIds);
     }
 
+    private final java.util.concurrent.atomic.AtomicReference<InterruptReason> reportedInterruptReason = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** Makes {@link #currentInterruptReason()} report {@code reason}, as a turn already cut by it would. */
+    public void reportInterruptReason(InterruptReason reason) {
+        reportedInterruptReason.set(reason);
+    }
+
+    @Override
+    public Optional<InterruptReason> currentInterruptReason() {
+        return Optional.ofNullable(reportedInterruptReason.get());
+    }
+
     public List<InterruptReason> recordedInterrupts() {
         return interrupts.stream().map(r -> r.reason).toList();
     }

@@ -9,6 +9,7 @@ import java.util.Optional;
 import at.aimon.core.agent.session.SessionLifecycleListener;
 import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.signal.SessionSignalBus;
 import at.aimon.core.agent.session.store.InMemorySessionRecordStore;
 import at.aimon.core.agent.session.store.SessionLeaseStore;
@@ -18,6 +19,7 @@ import at.aimon.core.agent.session.transcript.SessionLogFormat;
 import at.aimon.core.agent.session.wake.WakeLedger;
 import at.aimon.core.base.ExternallyManaged;
 import at.aimon.session.routing.DeploymentMode;
+import at.aimon.session.routing.resume.TurnResumePolicy;
 import at.aimon.session.routing.wake.WakePolicy;
 import at.aimon.session.routing.wake.WakeRequestCustomizer;
 
@@ -76,6 +78,8 @@ public final class SessionSpec {
     private final WakePolicy wakePolicy;
     private final WakeLedger wakeLedger;
     private final WakeRequestCustomizer wakeRequestCustomizer;
+    private final TurnResumePolicy turnResumePolicy;
+    private final TurnResumeLedger turnResumeLedger;
 
     private SessionSpec(Builder builder) {
         this.recordStore = builder.recordStore;
@@ -96,6 +100,8 @@ public final class SessionSpec {
         this.wakePolicy = builder.wakePolicy;
         this.wakeLedger = builder.wakeLedger;
         this.wakeRequestCustomizer = builder.wakeRequestCustomizer;
+        this.turnResumePolicy = builder.turnResumePolicy;
+        this.turnResumeLedger = builder.turnResumeLedger;
 
         if (this.drainTimeout.isNegative()) {
             throw new IllegalArgumentException("drainTimeout must not be negative: " + this.drainTimeout);
@@ -385,6 +391,28 @@ public final class SessionSpec {
         return Optional.ofNullable(wakeRequestCustomizer);
     }
 
+    /**
+     * Returns how turns a shutdown cut are continued (design {@code docs/design/session/turn-resume.md} §8.2). On by
+     * default, but it takes effect only with a {@linkplain #getTurnResumeLedger() ledger}: without one the stack builds
+     * no resumer and logs that turn resume is inactive.
+     *
+     * @return the policy (never null; {@link TurnResumePolicy#defaults()} unless set)
+     */
+    public TurnResumePolicy getTurnResumePolicy() {
+        return turnResumePolicy;
+    }
+
+    /**
+     * Returns where a forced shutdown records the turns it cuts, for a resumer on any node to continue. Borrowed: the
+     * stack closes nothing it did not build. It must outlive the process — a session backend's ledger — for anything to
+     * be resumed.
+     *
+     * @return the ledger, or empty for none (then turns are not resumed)
+     */
+    public Optional<TurnResumeLedger> getTurnResumeLedger() {
+        return Optional.ofNullable(turnResumeLedger);
+    }
+
     /** Builder for {@link SessionSpec}. */
     public static final class Builder {
 
@@ -406,8 +434,37 @@ public final class SessionSpec {
         private WakePolicy wakePolicy;
         private WakeLedger wakeLedger;
         private WakeRequestCustomizer wakeRequestCustomizer;
+        private TurnResumePolicy turnResumePolicy = TurnResumePolicy.defaults();
+        private TurnResumeLedger turnResumeLedger;
 
         private Builder() {
+        }
+
+        /**
+         * Sets how turns a shutdown cut are continued (default: {@link TurnResumePolicy#defaults()}, on). Takes effect
+         * only with a {@link #turnResumeLedger ledger}. {@link TurnResumePolicy#disabled()} turns it off.
+         *
+         * @param policy
+         *            the policy (must not be null)
+         * @return this builder
+         */
+        public Builder turnResume(TurnResumePolicy policy) {
+            this.turnResumePolicy = Objects.requireNonNull(policy, "policy must not be null");
+            return this;
+        }
+
+        /**
+         * Sets where a forced shutdown records the turns it cuts. Give a session backend's ledger — Redis, Postgres or
+         * Mongo — which outlives the process; an in-memory one resumes nothing, because its entries die with the
+         * process that wrote them.
+         *
+         * @param turnResumeLedger
+         *            the ledger, or null for none
+         * @return this builder
+         */
+        public Builder turnResumeLedger(@ExternallyManaged TurnResumeLedger turnResumeLedger) {
+            this.turnResumeLedger = turnResumeLedger;
+            return this;
         }
 
         /**

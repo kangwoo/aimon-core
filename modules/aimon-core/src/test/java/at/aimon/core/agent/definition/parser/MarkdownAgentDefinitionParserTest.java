@@ -660,6 +660,45 @@ class MarkdownAgentDefinitionParserTest {
     }
 
     @Nested
+    @DisplayName("resume-on-restart")
+    class ResumeOnRestartParsing {
+
+        private String with(String line) {
+            return "---\nname: test\n" + line + "\n---\nbody";
+        }
+
+        @Test
+        @DisplayName("An absent key resumes — the default is true")
+        void absentKeyDefaultsToTrue() {
+            assertThat(parser.parse(stream(with("maxIterations: 3"))).isResumeOnRestart()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Should bind an unquoted boolean")
+        void shouldBindABoolean() {
+            assertThat(parser.parse(stream(with("resume-on-restart: false"))).isResumeOnRestart()).isFalse();
+            assertThat(parser.parse(stream(with("resume-on-restart: true"))).isResumeOnRestart()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Should reject a quoted string, a number and an empty value")
+        void shouldRejectNonBooleans() {
+            for (String line : new String[]{"resume-on-restart: \"false\"", "resume-on-restart: 0",
+                    "resume-on-restart:"}) {
+                assertThatThrownBy(() -> parser.parse(stream(with(line)))).as(line)
+                        .isInstanceOf(AgentDefinitionParseException.class).hasMessageContaining("resume-on-restart");
+            }
+        }
+
+        @Test
+        @DisplayName("Should reject the camelCase spelling rather than ignore it")
+        void shouldRejectCamelCase() {
+            assertThatThrownBy(() -> parser.parse(stream(with("resumeOnRestart: false"))))
+                    .isInstanceOf(AgentDefinitionParseException.class).hasMessageContaining("resume-on-restart");
+        }
+    }
+
+    @Nested
     @DisplayName("context")
     class ContextPolicyParsing {
 

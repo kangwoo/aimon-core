@@ -10,12 +10,14 @@ import com.zaxxer.hikari.HikariDataSource;
 
 import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.store.SessionLeaseStore;
 import at.aimon.session.postgres.PostgresIdempotencyStore;
 import at.aimon.session.postgres.PostgresSessionInbox;
 import at.aimon.session.postgres.PostgresSessionLeaseStore;
 import at.aimon.session.postgres.PostgresSessionSignalBus;
 import at.aimon.session.postgres.PostgresTestSupport;
+import at.aimon.session.postgres.PostgresTurnResumeLedger;
 import at.aimon.session.testkit.AbstractMultiNodeSessionContractTest;
 import at.aimon.session.testkit.SessionBackend;
 import at.aimon.session.testkit.SessionBackendFactory;
@@ -84,6 +86,11 @@ class MultiNodePostgresIntegrationTest extends AbstractMultiNodeSessionContractT
         @Override
         public IdempotencyStore createIdempotencyStore(Consumer<AutoCloseable> ownedResources) {
             return new PostgresIdempotencyStore(pool(ownedResources));
+        }
+
+        @Override
+        public TurnResumeLedger createTurnResumeLedger(Consumer<AutoCloseable> ownedResources) {
+            return new PostgresTurnResumeLedger(pool(ownedResources));
         }
 
         private static HikariDataSource pool(Consumer<AutoCloseable> ownedResources) {

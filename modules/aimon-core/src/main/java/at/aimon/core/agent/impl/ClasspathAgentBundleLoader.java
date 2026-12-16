@@ -230,7 +230,7 @@ public final class ClasspathAgentBundleLoader implements AgentBundleLoader {
                 .maxIterations(definition.getMaxIterations()).tags(definition.getTags())
                 .allowedTools(definition.getAllowedTools()).contextEngine(definition.getContextEngine().orElse(null))
                 .contextPolicy(definition.getContextPolicy()).attributes(definition.getAttributes())
-                .programmatic(definition.getProgrammatic()).build();
+                .programmatic(definition.getProgrammatic()).resumeOnRestart(definition.isResumeOnRestart()).build();
         final AgentContent content = AgentContent.builder().systemPrompt(definition.getSystemPrompt())
                 .variables(definition.getVariables()).build();
         return DefaultAgent.builder().metadata(metadata).content(content).build();

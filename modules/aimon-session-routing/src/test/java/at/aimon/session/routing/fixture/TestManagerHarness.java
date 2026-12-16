@@ -168,6 +168,7 @@ public final class TestManagerHarness implements AutoCloseable {
         private final List<SessionLifecycleListener> lifecycleListeners = new ArrayList<>();
         private TurnAdmission turnAdmission = TurnAdmission.alwaysAdmit();
         private boolean forwardSubmitsWhileDraining = true;
+        private at.aimon.core.agent.session.resume.TurnResumeLedger turnResumeLedger;
 
         private Builder() {
         }
@@ -354,6 +355,11 @@ public final class TestManagerHarness implements AutoCloseable {
             return this;
         }
 
+        public Builder turnResumeLedger(at.aimon.core.agent.session.resume.TurnResumeLedger v) {
+            this.turnResumeLedger = v;
+            return this;
+        }
+
         public Builder sessionApprovals(SessionApprovalStore v) {
             this.sessionApprovals = v;
             return this;
@@ -375,7 +381,8 @@ public final class TestManagerHarness implements AutoCloseable {
                     .idempotencyForwardTtl(idempotencyForwardTtl).releaseInterruptTimeout(releaseInterruptTimeout)
                     .metrics(metrics).sessionApprovalStore(sessionApprovals).segmentStore(segmentStore)
                     .lifecycleListeners(lifecycleListeners).turnAdmission(turnAdmission)
-                    .forwardSubmitsWhileDraining(forwardSubmitsWhileDraining).build();
+                    .forwardSubmitsWhileDraining(forwardSubmitsWhileDraining).turnResumeLedger(turnResumeLedger)
+                    .build();
             final SessionRouter manager = new DefaultSessionRouter(opener, config);
             return new TestManagerHarness(manager, leaseStore, signalBus, inbox, idempotencyStore, repository,
                     sessionApprovals, sessions, openedRuntimeIds);

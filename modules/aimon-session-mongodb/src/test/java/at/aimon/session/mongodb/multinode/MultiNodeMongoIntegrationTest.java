@@ -12,12 +12,14 @@ import com.mongodb.client.MongoDatabase;
 
 import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.store.SessionLeaseStore;
 import at.aimon.session.mongodb.MongoIdempotencyStore;
 import at.aimon.session.mongodb.MongoSessionInbox;
 import at.aimon.session.mongodb.MongoSessionLeaseStore;
 import at.aimon.session.mongodb.MongoSessionSignalBus;
 import at.aimon.session.mongodb.MongoTestSupport;
+import at.aimon.session.mongodb.MongoTurnResumeLedger;
 import at.aimon.session.mongodb.internal.DocumentKeys;
 import at.aimon.session.testkit.AbstractMultiNodeSessionContractTest;
 import at.aimon.session.testkit.SessionBackend;
@@ -91,6 +93,11 @@ class MultiNodeMongoIntegrationTest extends AbstractMultiNodeSessionContractTest
         public IdempotencyStore createIdempotencyStore(Consumer<AutoCloseable> ownedResources) {
             return new MongoIdempotencyStore(database(ownedResources), DocumentKeys.COLL_IDEMPOTENCY,
                     Duration.ofHours(24), Clock.systemUTC());
+        }
+
+        @Override
+        public TurnResumeLedger createTurnResumeLedger(Consumer<AutoCloseable> ownedResources) {
+            return new MongoTurnResumeLedger(database(ownedResources));
         }
 
         private static MongoDatabase database(Consumer<AutoCloseable> ownedResources) {

@@ -67,6 +67,8 @@ import at.aimon.core.agent.session.inbox.InboundMessage;
 import at.aimon.core.agent.session.inbox.InboundMessageId;
 import at.aimon.core.agent.session.inbox.SessionInbox;
 import at.aimon.core.agent.session.inbox.UnreadableEntry;
+import at.aimon.core.agent.session.resume.TurnResumeEntry;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.signal.SessionSignal;
 import at.aimon.core.agent.session.signal.SessionSignalBus;
 import at.aimon.core.agent.session.store.ClaimResult;
@@ -462,6 +464,16 @@ public final class DefaultSessionRouter implements SessionRouter {
      */
     private final ConcurrentMap<SessionId, LiveSession> turnSessions = new ConcurrentHashMap<>();
 
+    /**
+     * The cache entries of {@link #turnSessions}, kept beside it for what only the entry knows: the runtime the session
+     * was opened against, which a forced shutdown writes into the turn-resume ledger (turn-resume design §5.2).
+     * Published and withdrawn with {@link #turnSessions}, value-based for the same reason.
+     */
+    private final ConcurrentMap<SessionId, LiveSessionCache.SessionEntry> turnEntries = new ConcurrentHashMap<>();
+
+    /** Where a forced shutdown records the turns it cuts; null when turns are not resumed. */
+    private final TurnResumeLedger turnResumeLedger;
+
     /** Cadence of the {@code TURN_RESULT} polling fallback; see {@link #pollForward}. */
     private final long forwardPollIntervalMs;
 
@@ -518,6 +530,7 @@ public final class DefaultSessionRouter implements SessionRouter {
         this.fencedSegments = rawSegments == null ? null : store.segments(rawSegments);
         this.lifecycleListeners = config.lifecycleListeners();
         this.turnAdmission = Objects.requireNonNull(config.turnAdmission(), "turnAdmission must not be null");
+        this.turnResumeLedger = config.turnResumeLedger();
         this.forwardSubmitsWhileDraining = config.forwardSubmitsWhileDraining();
 
         // The close listener is how a held lease gets back to the cluster: every way a session can end — idle TTL, LRU,
@@ -1344,6 +1357,7 @@ public final class DefaultSessionRouter implements SessionRouter {
             // Published before the first message runs and withdrawn in the finally: from here until then, this session
             // has to be reachable by anything that needs to stop it even after an eviction takes the cache entry away.
             turnSessions.put(convId, session);
+            turnEntries.put(convId, entry);
 
             if (statusBroadcastEnabled) {
                 publishStatusSnapshot(convId, session);
@@ -1393,6 +1407,7 @@ public final class DefaultSessionRouter implements SessionRouter {
             if (entry != null) {
                 // Value-based so a later turn's registration is never removed by this one's exit.
                 turnSessions.remove(convId, entry.getSession());
+                turnEntries.remove(convId, entry);
             }
             if (statusTask != null) {
                 statusTask.cancel(false);
@@ -1678,6 +1693,7 @@ public final class DefaultSessionRouter implements SessionRouter {
             // A drain pass runs other nodes' messages, but it runs them here, so it is as interruptible as a submitted
             // turn and needs the same reachability after a mid-pass eviction. See runTurnLoop.
             turnSessions.put(convId, session);
+            turnEntries.put(convId, entry);
 
             // No submission of this pass's own to bind into the lease's idempotency touch slot — every message here
             // is some other node's. drain binds each one's reservation for the length of its own turn, which is what
@@ -1696,6 +1712,7 @@ public final class DefaultSessionRouter implements SessionRouter {
             held.getTouchSlot().clear();
             if (entry != null) {
                 turnSessions.remove(convId, entry.getSession());
+                turnEntries.remove(convId, entry);
                 publishStatusSnapshot(convId, entry.getSession());
                 evictIfDraining(convId);
                 entry.unpin();
@@ -3802,6 +3819,10 @@ public final class DefaultSessionRouter implements SessionRouter {
             // Before the interrupt, not after: a drain pass that reads this between two of its queued messages must see
             // the forced state rather than start a turn into a session that is about to be interrupted from under it.
             shutdownForced.set(true);
+            // Between the flag and the interrupt: turnSessions.put precedes a pass's check of the flag, so the turns
+            // seen here are all the turns this interrupt cuts. Recorded before cutting them, because a cut turn's own
+            // end-of-turn save may not finish before the process goes (turn-resume design §5.2).
+            registerTurnsForResume();
             interruptAllActiveSessions(InterruptReason.SYSTEM_SHUTDOWN);
             // Brief grace so interrupted turns can publish their terminal events before the executors are torn down.
             final boolean drainedAfterInterrupt = waitForDrain(
@@ -3877,6 +3898,43 @@ public final class DefaultSessionRouter implements SessionRouter {
             }
         }
         return true;
+    }
+
+    /**
+     * Writes a turn-resume entry for every turn about to be cut by the forced shutdown (turn-resume design §5.2).
+     *
+     * <p>
+     * A turn already interrupted for another reason is left out: interrupts are first-wins, so the shutdown's own
+     * changes nothing about it, and it is the person's turn to retry, not the shutdown's to continue. A write that
+     * fails is logged and counted and the shutdown goes on — a resume feature that blocked shutdown would be worse
+     * than none.
+     */
+    private void registerTurnsForResume() {
+        final TurnResumeLedger ledger = turnResumeLedger;
+        if (ledger == null) {
+            return;
+        }
+        final Instant now = Instant.now();
+        for (Map.Entry<SessionId, LiveSessionCache.SessionEntry> running : turnEntries.entrySet()) {
+            final SessionId sessionId = running.getKey();
+            final LiveSessionCache.SessionEntry entry = running.getValue();
+            try {
+                final Optional<InterruptReason> already = entry.getSession().currentInterruptReason();
+                if (already.isPresent() && already.get() != InterruptReason.SYSTEM_SHUTDOWN) {
+                    log.debug("Not recording session {} for resume: its turn was already interrupted ({})", sessionId,
+                            already.get());
+                    continue;
+                }
+                final AgentRuntimeId runtimeId = entry.getAgentRuntimeId();
+                ledger.register(TurnResumeEntry.builder().sessionId(sessionId).agentRef(runtimeId.agentName())
+                        .contextDiscriminator(runtimeId.discriminator().orElse(null))
+                        .reason(InterruptReason.SYSTEM_SHUTDOWN).interruptedAt(now).interruptedBy(nodeId).build());
+                safeMetric(metrics::onTurnResumeRegistered, "onTurnResumeRegistered");
+            } catch (RuntimeException e) {
+                log.warn("Could not record session {} for resume after shutdown: {}", sessionId, e.toString());
+                safeMetric(metrics::onTurnResumeRegisterFailed, "onTurnResumeRegisterFailed");
+            }
+        }
     }
 
     /**

@@ -14,6 +14,7 @@ import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.idempotency.InMemoryIdempotencyStore;
 import at.aimon.core.agent.session.inbox.InMemorySessionInbox;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.signal.InMemorySignalBus;
 import at.aimon.core.agent.session.signal.SessionSignalBus;
 import at.aimon.core.agent.session.store.DefaultSessionStore;
@@ -135,6 +136,7 @@ public final class SessionRouterBuilder {
     private final List<SessionLifecycleListener> lifecycleListeners = new ArrayList<>();
     private SessionLogSegmentStore sessionLogSegmentStore;
     private TurnAdmission turnAdmission = TurnAdmission.alwaysAdmit();
+    private TurnResumeLedger turnResumeLedger;
 
     /**
      * Configures the manager with a stateless {@link LiveSessionFactory}. Mutually exclusive with
@@ -570,6 +572,22 @@ public final class SessionRouterBuilder {
     }
 
     /**
+     * Sets where a forced shutdown records the turns it cuts, so a {@code TurnResumer} on this or another node can
+     * continue them (turn-resume design §5.2). When {@code closeGracefully} finds turns still running after its
+     * timeout, it registers each — leaving out a turn a person interrupted first — before interrupting them with
+     * {@code SYSTEM_SHUTDOWN}. A failed write is logged and the shutdown goes on. Optional: without a ledger nothing is
+     * recorded.
+     *
+     * @param v
+     *            the ledger, or null for none
+     * @return this builder
+     */
+    public SessionRouterBuilder turnResumeLedger(TurnResumeLedger v) {
+        this.turnResumeLedger = v;
+        return this;
+    }
+
+    /**
      * Validates configuration and constructs a {@link SessionRouter}. In
      * {@link DeploymentMode#DISTRIBUTED} mode, fails fast if any SPI or {@code nodeId} is missing.
      *
@@ -636,6 +654,7 @@ public final class SessionRouterBuilder {
                 .relayCloseDrainTimeout(relayCloseDrainTimeout).metrics(metrics)
                 .sessionApprovalStore(sessionApprovalStore).segmentStore(sessionLogSegmentStore)
                 .lifecycleListeners(List.copyOf(lifecycleListeners)).turnAdmission(turnAdmission)
+                .turnResumeLedger(turnResumeLedger)
                 // A draining SINGLE_NODE router has no peer to collect a forwarded submit, so it refuses instead.
                 .forwardSubmitsWhileDraining(mode == DeploymentMode.DISTRIBUTED).build();
 

@@ -35,6 +35,7 @@ import at.aimon.core.tools.artifact.ArtifactPolicy;
 import at.aimon.core.tracing.TracePayloadPolicy;
 import at.aimon.core.tracing.impl.InMemoryTraceSpanStore;
 import at.aimon.session.routing.DeploymentMode;
+import at.aimon.session.routing.resume.TurnResumePolicy;
 import at.aimon.session.routing.wake.WakePolicy;
 
 /**
@@ -2397,6 +2398,7 @@ public class AimonProperties implements InitializingBean {
         private final Cache cache = new Cache();
 
         private final Wake wake = new Wake();
+        private final TurnResume turnResume = new TurnResume();
 
         public SessionStoreType getStore() {
             return store;
@@ -2462,6 +2464,109 @@ public class AimonProperties implements InitializingBean {
         /** @return the settings for waking idle sessions */
         public Wake getWake() {
             return wake;
+        }
+
+        /** @return the settings for continuing turns a shutdown cut */
+        public TurnResume getTurnResume() {
+            return turnResume;
+        }
+
+        /**
+         * Continuing the session turns a shutdown cut, on this node after a restart or on a peer during a rolling
+         * deploy (design {@code docs/design/session/turn-resume.md}). On by default, but it takes effect only with a
+         * {@code TurnResumeLedger} bean — a session backend's ledger, which outlives the process. An agent opts out
+         * with {@code resume-on-restart: false} in its definition.
+         */
+        public static class TurnResume {
+
+            /** On by default: a resumed turn continues work the user asked for and was waiting on. */
+            private boolean enabled = true;
+
+            /** The age past which a cut turn is no longer resumed. */
+            private Duration maxAge = TurnResumePolicy.DEFAULT_MAX_AGE;
+
+            /** How many resumes in a row are allowed. */
+            private int maxChain = TurnResumePolicy.DEFAULT_MAX_CHAIN;
+
+            /** How many times one cut turn is submitted before it is given up. */
+            private int maxAttempts = TurnResumePolicy.DEFAULT_MAX_ATTEMPTS;
+
+            /** The interval between ledger sweeps. */
+            private Duration sweepInterval = TurnResumePolicy.DEFAULT_SWEEP_INTERVAL;
+
+            /** @return whether turns a shutdown cut are continued */
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            /**
+             * @param enabled
+             *            whether turns a shutdown cut are continued
+             */
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+
+            /** @return the age past which a cut turn is no longer resumed */
+            public Duration getMaxAge() {
+                return maxAge;
+            }
+
+            /**
+             * @param maxAge
+             *            the age past which a cut turn is no longer resumed
+             */
+            public void setMaxAge(Duration maxAge) {
+                this.maxAge = maxAge;
+            }
+
+            /** @return how many resumes in a row are allowed */
+            public int getMaxChain() {
+                return maxChain;
+            }
+
+            /**
+             * @param maxChain
+             *            how many resumes in a row are allowed
+             */
+            public void setMaxChain(int maxChain) {
+                this.maxChain = maxChain;
+            }
+
+            /** @return how many times one cut turn is submitted */
+            public int getMaxAttempts() {
+                return maxAttempts;
+            }
+
+            /**
+             * @param maxAttempts
+             *            how many times one cut turn is submitted
+             */
+            public void setMaxAttempts(int maxAttempts) {
+                this.maxAttempts = maxAttempts;
+            }
+
+            /** @return the interval between ledger sweeps */
+            public Duration getSweepInterval() {
+                return sweepInterval;
+            }
+
+            /**
+             * @param sweepInterval
+             *            the interval between ledger sweeps
+             */
+            public void setSweepInterval(Duration sweepInterval) {
+                this.sweepInterval = sweepInterval;
+            }
+
+            /** @return the policy these properties describe */
+            public TurnResumePolicy toPolicy() {
+                if (!enabled) {
+                    return TurnResumePolicy.disabled();
+                }
+                return TurnResumePolicy.builder().maxAge(maxAge).maxChain(maxChain).maxAttempts(maxAttempts)
+                        .sweepInterval(sweepInterval).build();
+            }
         }
 
         /**
