@@ -23,6 +23,9 @@ so the model sees which tools already ran. Turns a person interrupted are still 
   `V5__turn_resume_ledger.sql`; the unshipped `V5__indexes.sql` is now `V6__indexes.sql`), `MongoTurnResumeLedger` (new
   `turn_resume_ledger` collection with its indexes in `init.js`). The contract is `AbstractTurnResumeLedgerContractTest`
   in `aimon-session-testkit`.
+- **Rolling upgrade.** The deploy that introduces this does not resume the turns it cuts: the nodes going down are the
+  old build, which writes no ledger entry. During a mixed-version window, an old node that rewrites a session record
+  drops its `openTurn` field, and that session is then not resumed (its trail and rewind point stay).
 - **Per agent.** New AGENT.md frontmatter key `resume-on-restart` (unquoted boolean, default `true`;
   `AgentMetadata.isResumeOnRestart()`), read at resume time. The camelCase `resumeOnRestart` is refused.
 - **Changed for every stack, ledger or not.** The session snapshot carries a new `openTurn` field while a turn is open

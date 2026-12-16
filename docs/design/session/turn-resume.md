@@ -483,6 +483,14 @@ TURN 스팬에는 실행 속성 `aimon.resume.reason` · `aimon.resume.chain` �
 
 세션이 삭제되면(`SessionLifecycleListener`) 그 세션의 항목을 지운다. 다른 노드에서의 삭제는 재개 직전 레코드 검증(§6.2)이 막는다.
 
+**버전이 섞인 동안 (롤링 업그레이드).** 두 가지는 막을 수 없고, 알려진 한계로 둔다.
+
+- **이 기능을 들여오는 배포 자체에서 끊긴 턴은 재개되지 않는다.** 장부에 적는 것은 셧다운하는 노드의 라우터이고(§5.2), 그 배포에서
+  내려가는 노드는 장부를 모르는 옛 빌드다. 재개는 그다음 배포부터 일어난다.
+- **옛 노드가 레코드를 다시 쓰면 열린 턴이 사라진다.** 옛 코덱은 `openTurn` 필드를 모르므로 다시 쓸 때 빠뜨리고, 재개기는 그 세션을
+  `TURN_FINISHED` 로 버린다. 옛 노드가 그 세션을 쓴다는 것은 대개 사용자가 다시 말을 걸었다는 뜻이라 잃는 것은 작다 — 흔적과 되감기
+  지점은 그대로 남는다.
+
 ---
 
 ## 11. 설계 결정
@@ -537,7 +545,7 @@ TURN 스팬에는 실행 속성 `aimon.resume.reason` · `aimon.resume.chain` �
 | 라우터 | `aimon-session-routing/.../internal/DefaultSessionRouter.java`, `LiveSessionCache.java` |
 | 재개기 | `aimon-session-routing/.../resume/TurnResumer.java`, `TurnResumePolicy.java` |
 | 공유 장부 | `aimon-session-{redis,postgres,mongodb}/.../*TurnResumeLedger.java` |
-| 계약 | `aimon-session-testkit/.../AbstractTurnResumeLedgerContractTest.java` |
+| 계약 | `aimon-session-testkit/.../AbstractTurnResumeLedgerContractTest.java`, 다중 노드 시나리오는 `AbstractMultiNodeSessionContractTest`(셧다운 노드 → 생존 노드 재개, 리스 만료 대기, 재개기 경합) |
 | 조립 | `aimon-bootstrap/.../spec/SessionSpec.java`, `AimonStackBuilder.java` |
 | 에이전트 키 | `aimon-core/.../agent/definition/parser/MarkdownAgentDefinitionParser.java`, `AgentMetadata.java` |
 

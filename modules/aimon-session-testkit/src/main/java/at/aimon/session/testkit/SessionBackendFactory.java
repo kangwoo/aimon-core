@@ -4,6 +4,7 @@ import java.util.function.Consumer;
 
 import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.store.SessionLeaseStore;
 
 /**
@@ -63,4 +64,17 @@ public interface SessionBackendFactory {
      * @return an idempotency store on a connection of its own, belonging to no node
      */
     IdempotencyStore createIdempotencyStore(Consumer<AutoCloseable> ownedResources);
+
+    /**
+     * A turn-resume ledger on a connection of its own (design {@code docs/design/session/turn-resume.md} §5). Each node
+     * of a {@linkplain TwoNodeSessionHarness#withTurnResume turn-resume harness} gets one, and a scenario may ask for
+     * more — two resumers racing for one entry must not share a connection.
+     *
+     * @param ownedResources
+     *            sink for anything that must be closed at teardown
+     * @return the ledger, or {@code null} when this backend ships none — the turn-resume scenarios are then skipped
+     */
+    default TurnResumeLedger createTurnResumeLedger(Consumer<AutoCloseable> ownedResources) {
+        return null;
+    }
 }

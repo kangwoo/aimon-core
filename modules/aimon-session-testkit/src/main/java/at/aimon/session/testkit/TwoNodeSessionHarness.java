@@ -11,7 +11,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import at.aimon.core.agent.session.SessionDeletedEvent;
 import at.aimon.core.agent.session.SessionId;
 import at.aimon.core.agent.session.SessionLifecycleListener;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.store.InMemorySessionRecordStore;
+import at.aimon.core.agent.session.store.SessionLeaseStore;
 import at.aimon.core.agent.session.store.SessionRecordStore;
 import at.aimon.session.routing.DeploymentMode;
 import at.aimon.session.routing.LiveSessionOpener;
@@ -73,17 +75,49 @@ public final class TwoNodeSessionHarness implements AutoCloseable {
      */
     public TwoNodeSessionHarness(SessionBackendFactory backend, Duration lockLease, Duration lockExtendInterval,
             Duration holderLossSweepInterval, Duration idempotencySecondaryTtl) {
+        this(backend, lockLease, lockExtendInterval, holderLossSweepInterval, idempotencySecondaryTtl, false);
+    }
+
+    private TwoNodeSessionHarness(SessionBackendFactory backend, Duration lockLease, Duration lockExtendInterval,
+            Duration holderLossSweepInterval, Duration idempotencySecondaryTtl, boolean turnResume) {
         Objects.requireNonNull(backend, "backend must not be null");
         backend.reset();
         this.nodeA = buildNode(backend, "node-A", lockLease, lockExtendInterval, holderLossSweepInterval,
-                idempotencySecondaryTtl);
+                idempotencySecondaryTtl, turnResume);
         this.nodeB = buildNode(backend, "node-B", lockLease, lockExtendInterval, holderLossSweepInterval,
-                idempotencySecondaryTtl);
+                idempotencySecondaryTtl, turnResume);
+    }
+
+    /**
+     * Two nodes whose routers each write the turns a forced shutdown cuts into a turn-resume ledger of their own, over
+     * the shared backend (design {@code docs/design/session/turn-resume.md} §5.2).
+     *
+     * @param backend
+     *            the backend under test; must ship a ledger ({@link SessionBackendFactory#createTurnResumeLedger})
+     * @param lockLease
+     *            how long a won lease stays valid without renewal
+     * @param lockExtendInterval
+     *            renewal cadence, strictly shorter than {@code lockLease}
+     * @param holderLossSweepInterval
+     *            how often each node sweeps for stale {@code IN_FLIGHT} entries
+     * @param idempotencySecondaryTtl
+     *            how long an {@code IN_FLIGHT} entry may go untouched; a forward polls at half of it
+     * @return the harness
+     */
+    public static TwoNodeSessionHarness withTurnResume(SessionBackendFactory backend, Duration lockLease,
+            Duration lockExtendInterval, Duration holderLossSweepInterval, Duration idempotencySecondaryTtl) {
+        return new TwoNodeSessionHarness(backend, lockLease, lockExtendInterval, holderLossSweepInterval,
+                idempotencySecondaryTtl, true);
     }
 
     private Node buildNode(SessionBackendFactory backend, String nodeId, Duration lockLease,
-            Duration lockExtendInterval, Duration holderLossSweepInterval, Duration idempotencySecondaryTtl) {
+            Duration lockExtendInterval, Duration holderLossSweepInterval, Duration idempotencySecondaryTtl,
+            boolean turnResume) {
         final SessionBackend spis = backend.createNode(nodeId, closeables::add);
+        final TurnResumeLedger ledger = turnResume
+                ? Objects.requireNonNull(backend.createTurnResumeLedger(closeables::add),
+                        "this backend ships no TurnResumeLedger")
+                : null;
 
         final ConcurrentMap<SessionId, RecordingTestSession> sessions = new ConcurrentHashMap<>();
         final LiveSessionOpener opener = (id, agentRuntimeId, options, openAttributes) -> sessions.computeIfAbsent(id,
@@ -99,8 +133,9 @@ public final class TwoNodeSessionHarness implements AutoCloseable {
                 .idleTtl(Duration.ofMinutes(10)).maxCachedSessions(1000).lockLease(lockLease)
                 .lockExtendInterval(lockExtendInterval).holderLossSweepInterval(holderLossSweepInterval)
                 .idempotencyPrimaryTtl(Duration.ofHours(24)).idempotencySecondaryTtl(idempotencySecondaryTtl)
-                .releaseInterruptTimeout(Duration.ofSeconds(2)).lifecycleListener(recorder).build();
-        return new Node(nodeId, manager, sessions, deletions);
+                .releaseInterruptTimeout(Duration.ofSeconds(2)).lifecycleListener(recorder).turnResumeLedger(ledger)
+                .build();
+        return new Node(nodeId, manager, sessions, deletions, spis.leaseStore(), ledger);
     }
 
     /** @return the first node */
@@ -147,12 +182,31 @@ public final class TwoNodeSessionHarness implements AutoCloseable {
 
         private final List<SessionDeletedEvent> deletions;
 
+        private final SessionLeaseStore leaseStore;
+
+        private final TurnResumeLedger turnResumeLedger;
+
         Node(String nodeId, SessionRouter manager, ConcurrentMap<SessionId, RecordingTestSession> sessions,
-                List<SessionDeletedEvent> deletions) {
+                List<SessionDeletedEvent> deletions, SessionLeaseStore leaseStore, TurnResumeLedger turnResumeLedger) {
             this.nodeId = nodeId;
             this.manager = manager;
             this.sessions = sessions;
             this.deletions = deletions;
+            this.leaseStore = leaseStore;
+            this.turnResumeLedger = turnResumeLedger;
+        }
+
+        /** @return this node's lease store, on the node's own connection */
+        public SessionLeaseStore leaseStore() {
+            return leaseStore;
+        }
+
+        /**
+         * @return this node's turn-resume ledger, or {@code null} unless the harness was built
+         *         {@link TwoNodeSessionHarness#withTurnResume withTurnResume}
+         */
+        public TurnResumeLedger turnResumeLedger() {
+            return turnResumeLedger;
         }
 
         /** @return every deletion this node's lifecycle listener was told about, in order (live view) */

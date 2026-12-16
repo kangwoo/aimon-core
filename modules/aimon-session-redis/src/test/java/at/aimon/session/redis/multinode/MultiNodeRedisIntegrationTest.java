@@ -7,12 +7,14 @@ import org.junit.jupiter.api.Tag;
 
 import at.aimon.core.agent.session.idempotency.IdempotencyStore;
 import at.aimon.core.agent.session.inbox.SessionInbox;
+import at.aimon.core.agent.session.resume.TurnResumeLedger;
 import at.aimon.core.agent.session.store.SessionLeaseStore;
 import at.aimon.session.redis.RedisIdempotencyStore;
 import at.aimon.session.redis.RedisPubSubSignalBus;
 import at.aimon.session.redis.RedisSessionInbox;
 import at.aimon.session.redis.RedisSessionLeaseStore;
 import at.aimon.session.redis.RedisTestSupport;
+import at.aimon.session.redis.RedisTurnResumeLedger;
 import at.aimon.session.testkit.AbstractMultiNodeSessionContractTest;
 import at.aimon.session.testkit.SessionBackend;
 import at.aimon.session.testkit.SessionBackendFactory;
@@ -74,6 +76,11 @@ class MultiNodeRedisIntegrationTest extends AbstractMultiNodeSessionContractTest
         @Override
         public IdempotencyStore createIdempotencyStore(Consumer<AutoCloseable> ownedResources) {
             return new RedisIdempotencyStore(connection(ownedResources));
+        }
+
+        @Override
+        public TurnResumeLedger createTurnResumeLedger(Consumer<AutoCloseable> ownedResources) {
+            return new RedisTurnResumeLedger(connection(ownedResources));
         }
 
         private static StatefulRedisConnection<String, String> connection(Consumer<AutoCloseable> ownedResources) {
