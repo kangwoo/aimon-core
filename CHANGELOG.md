@@ -7,6 +7,8 @@ Central is versioned independently).
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-16
+
 ### Added: turns a shutdown cut are continued after a restart or on a peer
 
 A session turn that `SessionRouter.closeGracefully` had to interrupt with `SYSTEM_SHUTDOWN` — still running when the
