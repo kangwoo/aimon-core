@@ -20,6 +20,7 @@ import at.aimon.core.agent.tool.DataReach;
 import at.aimon.core.agent.tool.InterruptToolKeys;
 import at.aimon.core.agent.tool.ToolContext;
 import at.aimon.core.agent.tool.ToolContextEnricher;
+import at.aimon.core.agent.tool.ToolInput;
 import at.aimon.core.agent.tool.ToolRegistry;
 import at.aimon.core.agent.tool.ToolResult;
 import at.aimon.core.agent.tool.exception.ToolExecutionException;
@@ -548,6 +549,16 @@ public class WorkflowTool extends GenericTool<WorkflowInput, String> {
                 .quotaGuard(context.get(ToolContextKeys.QUOTA_GUARD).orElse(null))
                 // One deeper than the calling run.
                 .forkDepth(ForkAccess.childDepthOf(context)).build();
+    }
+
+    /**
+     * A call in {@code mode: "background"} returns once the run is submitted, so it detaches. Compared exactly, as the
+     * bound {@link WorkflowInput#mode()} is.
+     */
+    @Override
+    public boolean detachesWork(ToolInput input) {
+        Objects.requireNonNull(input, "input must not be null");
+        return MODE_BACKGROUND.equals(input.get("mode"));
     }
 
     /**

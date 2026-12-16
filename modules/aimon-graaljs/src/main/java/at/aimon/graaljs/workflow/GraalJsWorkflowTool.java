@@ -322,6 +322,16 @@ public final class GraalJsWorkflowTool extends AbstractTool {
     }
 
     /**
+     * A call in {@code mode: "background"} returns once the run is started, so it detaches. Read as {@code execute}
+     * reads it &mdash; trimmed, case-insensitive.
+     */
+    @Override
+    public boolean detachesWork(ToolInput input) {
+        Objects.requireNonNull(input, "input must not be null");
+        return input.get("mode") instanceof String mode && MODE_BACKGROUND.equalsIgnoreCase(mode.trim());
+    }
+
+    /**
      * Declares {@link DataReach#EXTERNAL}: the subagents its script starts may use any tool their allow-lists grant,
      * open-world ones included.
      */

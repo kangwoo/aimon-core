@@ -86,6 +86,14 @@ class TaskToolExecutionPolicyTest {
     }
 
     @Test
+    @DisplayName("detachesWork: only run_in_background=true detaches")
+    void detachesWorkReadsRunInBackground() {
+        assertThat(tool.detachesWork(ToolInput.of(Map.of("prompt", "p", "run_in_background", true)))).isTrue();
+        assertThat(tool.detachesWork(ToolInput.of(Map.of("prompt", "p", "run_in_background", false)))).isFalse();
+        assertThat(tool.detachesWork(ToolInput.of(Map.of("prompt", "p")))).isFalse();
+    }
+
+    @Test
     @DisplayName("the resolved policy, the spawner's deadline and its engine reach the launch context")
     void policyReachesTheLaunch() {
         when(manager.execute(any(), anyString(), anyString(), anyString(), anyString())).thenReturn(result());

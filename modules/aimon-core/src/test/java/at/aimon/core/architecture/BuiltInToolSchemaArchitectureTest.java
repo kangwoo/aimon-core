@@ -27,6 +27,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import at.aimon.core.agent.queue.DefaultMessageQueueManager;
 import at.aimon.core.agent.queue.InMemoryMessageQueueRepository;
 import at.aimon.core.agent.tool.Tool;
+import at.aimon.core.agent.tool.ToolInput;
 import at.aimon.core.tools.monitor.MonitorManager;
 
 /**
@@ -97,6 +98,52 @@ class BuiltInToolSchemaArchitectureTest {
                 .isEmpty();
         assertThat(notFalse).as("built-in tools that declare '%s' as something other than false", ADDITIONAL_PROPERTIES)
                 .isEmpty();
+    }
+
+    /**
+     * A tool whose schema offers a background mode must say so through {@link Tool#detachesWork(ToolInput)}.
+     *
+     * <p>
+     * The default answers {@code false}, so a tool that adds a background mode and forgets the declaration would let a
+     * scheduled routine record a step as done while its work runs detached (routine-step-composition design §6.3).
+     * The test calls the declaration with the background input rather than checking that the method is overridden: an
+     * override that reads the wrong key passes the second check and fails this one. The schema is the only place the
+     * mode is discoverable, so a tool that spells it differently ({@code async}, {@code detach}) is not caught here.
+     */
+    @Test
+    @DisplayName("Every built-in tool whose schema offers a background mode declares that call as detaching")
+    void backgroundModesAreDeclaredAsDetaching() {
+        final List<String> offering = new ArrayList<>();
+        final List<String> undeclared = new ArrayList<>();
+        for (Class<?> toolClass : builtInToolClasses) {
+            final Tool tool = instantiate(toolClass);
+            final Optional<ToolInput> background = backgroundInput(tool.getDefinition().getInputSchema());
+            if (background.isEmpty()) {
+                continue;
+            }
+            offering.add(toolClass.getSimpleName());
+            if (!tool.detachesWork(background.get())) {
+                undeclared.add(toolClass.getSimpleName() + " " + background.get().toMap());
+            }
+        }
+
+        // The sweep must find the known ones, or an empty result would pass the assertion below.
+        assertThat(offering).contains("BashTool", "TaskTool", "WorkflowTool");
+        assertThat(undeclared).as("tools offering a background mode whose detachesWork answers false for it").isEmpty();
+    }
+
+    private static Optional<ToolInput> backgroundInput(Map<String, Object> schema) {
+        if (schema == null || !(schema.get("properties") instanceof Map<?, ?> properties)) {
+            return Optional.empty();
+        }
+        if (properties.containsKey("run_in_background")) {
+            return Optional.of(ToolInput.of(Map.of("run_in_background", true)));
+        }
+        if (properties.get("mode") instanceof Map<?, ?> mode && mode.get("enum") instanceof Collection<?> values
+                && values.contains("background")) {
+            return Optional.of(ToolInput.of(Map.of("mode", "background")));
+        }
+        return Optional.empty();
     }
 
     /**

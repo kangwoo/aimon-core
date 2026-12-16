@@ -58,6 +58,17 @@ class GraalJsWorkflowToolTest extends AbstractGraalJsRunTest {
         return tool(backgroundRunner, null);
     }
 
+    @Test
+    @DisplayName("detachesWork: mode=background detaches, read as execute reads it (trimmed, any case)")
+    void detachesWorkReadsMode() {
+        final GraalJsWorkflowTool workflow = tool(null, null);
+
+        assertThat(workflow.detachesWork(ToolInput.of(Map.of("script", "1", "mode", "background")))).isTrue();
+        assertThat(workflow.detachesWork(ToolInput.of(Map.of("script", "1", "mode", " Background ")))).isTrue();
+        assertThat(workflow.detachesWork(ToolInput.of(Map.of("script", "1", "mode", "foreground")))).isFalse();
+        assertThat(workflow.detachesWork(ToolInput.of(Map.of("script", "1")))).isFalse();
+    }
+
     private GraalJsWorkflowTool tool(WorkflowRunner backgroundRunner, JsSandboxConfig sandbox) {
         return tool(backgroundRunner, sandbox, new InMemorySubagentRegistry());
     }

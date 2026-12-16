@@ -1,6 +1,6 @@
 ---
 translated_from: docs/features/tool/tool-development-guide.md
-source_commit: 05b4e424
+source_commit: 74719a56
 ---
 
 # Tool Development Guide
@@ -863,6 +863,23 @@ public SideEffectLevel getSideEffectLevel() {
 - **`DESTRUCTIVE` goes past the approval gate's exemption threshold.** In an execution with `SideEffectApprovalGate` wired in, a `DESTRUCTIVE` tool asks for approval whatever the threshold says.
 
 The design and its reasons are in [side-effect axes](../../design/tool/side-effect-axes.md).
+
+### Declaring calls that detach (detachesWork)
+
+A tool with a call that returns before its work is done — a background mode, say — declares that call through `detachesWork(ToolInput)`.
+
+```java
+@Override
+public boolean detachesWork(ToolInput input) {
+    return Boolean.TRUE.equals(input.get("run_in_background"));
+}
+```
+
+- **It is the one declaration that sees the input.** Running in the background is a choice made per call, not a property of the tool.
+- **Scheduled routines read it.** Taken as a step, such a call would be recorded as a success on "started" while the real work runs outside the run's interrupt, drain and history, so a routine refuses it at registration and before the call.
+- **Read the input the way `execute()` does, and do not throw.** An input it cannot read is one the tool would refuse anyway, so answer `false`. A tool that wraps another delegates — the default `false` lets a background call through.
+
+The design and its reasons are in [routine step composition](../../design/scheduling/routine-step-composition.md) §6.3.
 
 ### Programmatic tool calling declarations (DataReach · isCodeCallable)
 

@@ -817,6 +817,16 @@ public class TaskTool extends AbstractTool {
     }
 
     /**
+     * A call with {@code run_in_background: true} returns once the subagent is started, so it detaches. Read as
+     * {@code execute} reads it: anything but a boolean {@code true} runs in the foreground or is refused there.
+     */
+    @Override
+    public boolean detachesWork(ToolInput input) {
+        Objects.requireNonNull(input, "input must not be null");
+        return Boolean.TRUE.equals(input.get("run_in_background"));
+    }
+
+    /**
      * Declares {@link DataReach#EXTERNAL}: the subagent it starts may use any tool its allow-list grants, open-world
      * ones included.
      */

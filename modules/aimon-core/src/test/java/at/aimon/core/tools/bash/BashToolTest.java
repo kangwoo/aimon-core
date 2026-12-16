@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import at.aimon.core.agent.AgentRuntimeId;
@@ -54,6 +55,16 @@ class BashToolTest {
         if (bashTool != null) {
             bashTool.shutdown();
         }
+    }
+
+    @Test
+    @DisplayName("detachesWork: only run_in_background=true detaches")
+    void detachesWorkReadsRunInBackground() {
+        assertThat(bashTool.detachesWork(ToolInput.of(Map.of("command", "ls", "run_in_background", true)))).isTrue();
+        assertThat(bashTool.detachesWork(ToolInput.of(Map.of("command", "ls", "run_in_background", false)))).isFalse();
+        assertThat(bashTool.detachesWork(ToolInput.of(Map.of("command", "ls")))).isFalse();
+        // Not a boolean: execute refuses it, so it does not detach.
+        assertThat(bashTool.detachesWork(ToolInput.of(Map.of("command", "ls", "run_in_background", "true")))).isFalse();
     }
 
     /** The context an executor would build: the execution environment carrying the shell. */
