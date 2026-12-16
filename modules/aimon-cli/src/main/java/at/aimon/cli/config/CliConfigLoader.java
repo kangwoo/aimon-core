@@ -26,6 +26,13 @@ import at.aimon.cli.exception.ConfigurationException;
 import at.aimon.core.filesystem.VirtualFileSystems;
 
 public class CliConfigLoader {
+
+    /** The developer's own embedded override, ignored by git. Replaces the shipped file whole when present. */
+    private static final String LOCAL_DEFAULT_CONFIG = "default-config-local.yaml";
+
+    /** The embedded configuration the project ships. */
+    private static final String SHIPPED_DEFAULT_CONFIG = "default-config.yaml";
+
     private static final Pattern JAVA_TYPE_ASIDE = Pattern.compile("\\s*\\((?:class|enum class) [^)]*\\)");
 
     private final ObjectMapper yamlMapper;
@@ -96,22 +103,46 @@ public class CliConfigLoader {
         }
     }
 
-    /** 기본 설정 파일에서 CLI 설정을 로드한다. */
+    /**
+     * Loads the embedded configuration: {@code default-config-local.yaml} when it is on the classpath, otherwise the
+     * shipped {@code default-config.yaml}.
+     *
+     * <p>
+     * The local file replaces the shipped one whole; the two are not merged. It is a developer's own override, ignored
+     * by git, so nothing that asks what the project ships should read it &mdash; see {@link #loadShippedDefault()}.
+     *
+     * @return the loaded configuration
+     * @throws ConfigurationException
+     *             if neither file is found, or the found one cannot be read or bound
+     */
     public CliConfig loadDefault() {
-        // Try loading local config first, then fall back to default
-        InputStream input = getClass().getClassLoader().getResourceAsStream("default-config-local.yaml");
-        String configSource = "default-config-local.yaml";
+        if (getClass().getClassLoader().getResource(LOCAL_DEFAULT_CONFIG) != null) {
+            return loadResource(LOCAL_DEFAULT_CONFIG);
+        }
+        return loadShippedDefault();
+    }
 
+    /**
+     * Loads the shipped {@code default-config.yaml} and nothing else, whatever local override is on the classpath.
+     *
+     * <p>
+     * For assertions about what the project ships. Through {@link #loadDefault()} they would read a developer's
+     * {@code default-config-local.yaml} instead, and pass or fail with that file rather than with the shipped one.
+     *
+     * @return the shipped configuration
+     * @throws ConfigurationException
+     *             if the file is missing, or cannot be read or bound
+     */
+    CliConfig loadShippedDefault() {
+        return loadResource(SHIPPED_DEFAULT_CONFIG);
+    }
+
+    private CliConfig loadResource(String resource) {
+        final InputStream input = getClass().getClassLoader().getResourceAsStream(resource);
         if (input == null) {
-            input = getClass().getClassLoader().getResourceAsStream("default-config.yaml");
-            configSource = "default-config.yaml";
+            throw new ConfigurationException("Default configuration file not found: " + resource);
         }
 
-        if (input == null) {
-            throw new ConfigurationException("Default configuration file not found");
-        }
-
-        final String source = configSource;
         try (InputStream configInput = input;
                 JsonParser parser = new PlaceholderExpandingParser(yamlMapper.createParser(configInput),
                         envVarResolver)) {
@@ -123,7 +154,7 @@ public class CliConfigLoader {
             // load(String) does, a placeholder failure would be reported as "Failed to load configuration from" and
             // lose the variable name.
             throw PlaceholderExpandingParser.placeholderFailureIn(e)
-                    .orElseGet(() -> new ConfigurationException("Failed to load configuration from: " + source, e));
+                    .orElseGet(() -> new ConfigurationException("Failed to load configuration from: " + resource, e));
         }
     }
 

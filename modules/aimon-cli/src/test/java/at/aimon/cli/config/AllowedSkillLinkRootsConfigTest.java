@@ -42,7 +42,7 @@ class AllowedSkillLinkRootsConfigTest {
         assertThat(load("agent:\n  allowedSkillLinkRoots:\n").getAgentConfig().getAllowedSkillLinkRoots()).isEmpty();
         assertThat(load("agent:\n  allowedSkillLinkRoots: []\n").getAgentConfig().getAllowedSkillLinkRoots()).isEmpty();
         // The shipped file documents the key in a comment and leaves it unset.
-        assertThat(new CliConfigLoader(name -> "stub").loadDefault().getAgentConfig().getAllowedSkillLinkRoots())
+        assertThat(new CliConfigLoader(name -> "stub").loadShippedDefault().getAgentConfig().getAllowedSkillLinkRoots())
                 .isEmpty();
     }
 

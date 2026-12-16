@@ -83,7 +83,8 @@ class CliConfigLoaderTest {
         void theShippedDefaultLeavesTheTimeoutUnset() {
             // Anthropic's default is 600s because its default model thinks by default; a shipped 60 would cap every
             // CLI call, streaming included, at a minute for both providers.
-            assertThat(loader.loadDefault().getLlmConfig().getTimeout()).isNull();
+            // The shipped file, not loadDefault(): a developer's default-config-local.yaml may set a timeout.
+            assertThat(loader.loadShippedDefault().getLlmConfig().getTimeout()).isNull();
         }
     }
 
