@@ -28,6 +28,13 @@ import at.aimon.core.agent.interrupt.InterruptReason;
  * waits on something outside the run (a human approval, say). The run ended normally and early; no step failed and
  * nobody stopped it. Like a cancelled run it reports {@code isSuccess() == false}, and carries a
  * {@link #getHaltReason() halt reason} instead of a fault.
+ *
+ * <p>
+ * A fifth ending is {@link #isDegraded() degraded}: the run went through every step, but one or more steps that
+ * declared {@link RoutineStep#isContinueOnFailure()} failed on the way. It reports {@code isSuccess() == false}, since
+ * a step did not do what it was asked, and its {@link #getErrorMessage() error message} names the first tolerated
+ * failure. It is kept apart from a failure that stopped the run: what an operator needs to know there is that the steps
+ * after the broken one did not run, and here they did.
  */
 public final class RoutineResult {
 
@@ -37,6 +44,7 @@ public final class RoutineResult {
     private final String errorMessage;
     private final InterruptReason interruptReason;
     private final String haltReason;
+    private final boolean degraded;
     private final Instant startedAt;
     private final Instant completedAt;
 
@@ -47,6 +55,7 @@ public final class RoutineResult {
         errorMessage = builder.errorMessage;
         interruptReason = builder.interruptReason;
         haltReason = builder.haltReason;
+        degraded = builder.degraded;
         startedAt = builder.startedAt;
         completedAt = builder.completedAt;
     }
@@ -120,6 +129,28 @@ public final class RoutineResult {
                 .startedAt(startedAt).completedAt(completedAt).build();
     }
 
+    /**
+     * Creates a degraded routine result &mdash; every step was attempted, and at least one tolerated failure happened.
+     *
+     * @param taskId
+     *            the task whose run finished degraded
+     * @param stepResults
+     *            results of every step, the tolerated failures among them
+     * @param errorMessage
+     *            what went wrong, naming the first tolerated failure (must not be null)
+     * @param startedAt
+     *            when the run started
+     * @param completedAt
+     *            when the run ended
+     * @return the degraded result
+     */
+    public static RoutineResult degraded(ScheduledTaskId taskId, List<StepResult> stepResults, String errorMessage,
+            Instant startedAt, Instant completedAt) {
+        Objects.requireNonNull(errorMessage, "Error message cannot be null");
+        return builder().taskId(taskId).success(false).degraded(true).stepResults(stepResults)
+                .errorMessage(errorMessage).startedAt(startedAt).completedAt(completedAt).build();
+    }
+
     /** Builder를 생성한다. */
     public static Builder builder() {
         return new Builder();
@@ -176,6 +207,16 @@ public final class RoutineResult {
         return Optional.ofNullable(haltReason);
     }
 
+    /**
+     * Reports whether this run went through every step with at least one tolerated failure (see
+     * {@link RoutineStep#isContinueOnFailure()}).
+     *
+     * @return {@code true} if the run finished degraded
+     */
+    public boolean isDegraded() {
+        return degraded;
+    }
+
     public Instant getStartedAt() {
         return startedAt;
     }
@@ -212,20 +253,22 @@ public final class RoutineResult {
         return success == that.success && taskId.equals(that.taskId) && stepResults.equals(that.stepResults)
                 && Objects.equals(errorMessage, that.errorMessage)
                 && Objects.equals(interruptReason, that.interruptReason) && Objects.equals(haltReason, that.haltReason)
-                && Objects.equals(startedAt, that.startedAt) && Objects.equals(completedAt, that.completedAt);
+                && degraded == that.degraded && Objects.equals(startedAt, that.startedAt)
+                && Objects.equals(completedAt, that.completedAt);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(taskId, success, stepResults, errorMessage, interruptReason, haltReason, startedAt,
-                completedAt);
+        return Objects.hash(taskId, success, stepResults, errorMessage, interruptReason, haltReason, degraded,
+                startedAt, completedAt);
     }
 
     @Override
     public String toString() {
         return "RoutineResult{taskId='" + taskId + "', success=" + success + ", steps=" + getCompletedStepCount() + '/'
                 + getTotalStepCount() + (interruptReason != null ? ", cancelled=" + interruptReason : "")
-                + (haltReason != null ? ", halted='" + haltReason + "'" : "") + ", duration=" + getDuration() + '}';
+                + (haltReason != null ? ", halted='" + haltReason + "'" : "") + (degraded ? ", degraded" : "")
+                + ", duration=" + getDuration() + '}';
     }
 
     /**
@@ -239,6 +282,7 @@ public final class RoutineResult {
         private String errorMessage;
         private InterruptReason interruptReason;
         private String haltReason;
+        private boolean degraded;
         private Instant startedAt;
         private Instant completedAt;
 
@@ -290,6 +334,18 @@ public final class RoutineResult {
          */
         public Builder haltReason(String haltReason) {
             this.haltReason = haltReason;
+            return this;
+        }
+
+        /**
+         * Marks the result degraded (see {@link RoutineResult#isDegraded()}).
+         *
+         * @param degraded
+         *            whether every step was attempted with at least one tolerated failure
+         * @return this builder
+         */
+        public Builder degraded(boolean degraded) {
+            this.degraded = degraded;
             return this;
         }
 

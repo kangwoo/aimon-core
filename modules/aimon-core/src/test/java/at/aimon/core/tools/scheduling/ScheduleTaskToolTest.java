@@ -125,7 +125,8 @@ class ScheduleTaskToolTest {
             assertThat(items).containsKey("required");
 
             Map<String, Object> itemProperties = (Map<String, Object>) items.get("properties");
-            assertThat(itemProperties).containsKeys("id", "tool", "tool_params", "max_retries", "timeout_ms");
+            assertThat(itemProperties).containsKeys("id", "tool", "tool_params", "max_retries", "timeout_ms",
+                    "continue_on_failure");
 
             Map<String, Object> toolParamsSchema = (Map<String, Object>) itemProperties.get("tool_params");
             assertThat(toolParamsSchema).containsEntry("type", "string");
@@ -307,7 +308,8 @@ class ScheduleTaskToolTest {
             ToolInput input = ToolInput.of(Map.of("name", "Multi-Step Task", "schedule",
                     Map.of("type", "cron", "cron_expression", "0 0 * * *"), "routine",
                     List.of(Map.of("id", "step1", "tool", "Step1Tool", "tool_params", "{\"key1\": \"value1\"}"),
-                            Map.of("tool", "Step2Tool", "tool_params", "{\"input\": \"$step.0.result\"}"),
+                            Map.of("tool", "Step2Tool", "tool_params", "{\"input\": \"$step.0.result\"}",
+                                    "continue_on_failure", true),
                             Map.of("tool", "Step3Tool", "tool_params", "{}", "max_retries", 5, "timeout_ms", 60000))));
             ToolContext context = ToolContext.empty();
 
@@ -316,6 +318,8 @@ class ScheduleTaskToolTest {
                 assertThat(task.getRoutine()).hasSize(3);
                 assertThat(task.getRoutine().get(0).getId()).isEqualTo("step1");
                 assertThat(task.getRoutine().get(2).getTimeout().toMillis()).isEqualTo(60000);
+                assertThat(task.getRoutine().get(1).isContinueOnFailure()).isTrue();
+                assertThat(task.getRoutine().get(0).isContinueOnFailure()).isFalse();
                 return task;
             });
 

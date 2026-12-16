@@ -132,4 +132,18 @@ class ScheduledTaskExecutionHistoryTest {
         return ScheduledTaskExecutionHistory.builder().id(id).taskId(taskId)
                 .status(ScheduledTaskExecutionHistory.Status.SUCCESS).startedAt(t0).completedAt(t1);
     }
+
+    @Test
+    void degradedRunIsRecordedAsDegradedNotPartial() {
+        final StepResult ok = StepResult.success(0, step, "out", 1, t0, t0);
+        final StepResult fail = StepResult.failure(1, step, "x", 1, t0, t0);
+
+        final ScheduledTaskExecutionHistory history = ScheduledTaskExecutionHistory.fromRoutineResult("h",
+                RoutineResult.degraded(taskId, List.of(ok, fail), "Step 1 failed: x", t0, t1));
+
+        assertThat(history.getStatus()).isEqualTo(ScheduledTaskExecutionHistory.Status.DEGRADED);
+        assertThat(history.getErrorMessage()).hasValue("Step 1 failed: x");
+        assertThat(history.getCompletedSteps()).isEqualTo(1);
+        assertThat(history.getTotalSteps()).isEqualTo(2);
+    }
 }

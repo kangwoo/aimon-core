@@ -79,6 +79,9 @@ public final class ScheduleTaskRequest {
                     if (step.containsKey("timeout_ms")) {
                         stepBuilder.timeoutMs(((Number) step.get("timeout_ms")).longValue());
                     }
+                    if (step.get("continue_on_failure") instanceof Boolean continueOnFailure) {
+                        stepBuilder.continueOnFailure(continueOnFailure);
+                    }
 
                     builder.addStep(stepBuilder.build());
                 }

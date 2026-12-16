@@ -79,4 +79,23 @@ class RoutineResultTest {
         RoutineResult r = RoutineResult.success(taskId, List.of(ok), t0, t1);
         assertThat(r.toString()).contains("task-x").contains("steps=1/1").contains("success=true");
     }
+
+    @Test
+    void degradedIsNotASuccessAndCarriesItsMessage() {
+        final RoutineResult degraded = RoutineResult.degraded(taskId, List.of(fail, ok), "Step 1 failed: x", t0, t1);
+
+        assertThat(degraded.isDegraded()).isTrue();
+        assertThat(degraded.isSuccess()).isFalse();
+        assertThat(degraded.isCancelled()).isFalse();
+        assertThat(degraded.isHalted()).isFalse();
+        assertThat(degraded.getErrorMessage()).hasValue("Step 1 failed: x");
+        assertThat(degraded).isNotEqualTo(RoutineResult.failure(taskId, List.of(fail, ok), "Step 1 failed: x", t0, t1));
+        assertThat(degraded.toString()).contains("degraded");
+        assertThat(RoutineResult.success(taskId, List.of(ok), t0, t1).isDegraded()).isFalse();
+    }
+
+    @Test
+    void degradedRequiresAMessage() {
+        assertThatNullPointerException().isThrownBy(() -> RoutineResult.degraded(taskId, List.of(fail), null, t0, t1));
+    }
 }

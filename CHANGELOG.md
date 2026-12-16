@@ -7,6 +7,31 @@ Central is versioned independently).
 
 ## [Unreleased]
 
+### Added / Changed: routine steps reference by id and JSON path, tolerate a failure, and refuse background calls
+
+Step references in a scheduled routine fail loudly instead of passing through as text, a step can declare that its
+failure does not stop the run, and a call that returns before its work is done can no longer be a step. Design:
+`docs/design/scheduling/routine-step-composition.md`.
+
+- **References.** `$step.<index-or-id>.result` names an earlier step by index or by its `id`;
+  `${step.<index-or-id>.result<path>}` reads one field of a JSON result (`.name`, `[0]`, `["a.b"]`). A string value that
+  is exactly one braced reference keeps the field's JSON type. A step that succeeded with no output stands for `""`.
+- **Changed: an unresolvable or malformed reference fails the step** (without calling its tool, without retries).
+  Before, it was sent to the tool as the literal `$step.5.result` and the step was recorded as a success. Stored tasks
+  with such a reference now fail at that step.
+- **Checked at registration.** `ScheduledTaskManager.register` refuses (with `IllegalArgumentException`) a routine whose
+  `tool_params` is not a JSON object, whose step ids repeat or are all digits, or whose references are malformed or do
+  not point at an earlier step. Startup re-registration does not run these checks.
+- **`RoutineStep.continueOnFailure`** (`continue_on_failure` in `schedule_task`). A failure of that step lets the run
+  go on; a later step that references it fails in turn. A halt, an interrupt and a usage-quota stop still end the run.
+  A run that reaches its end this way is `RoutineResult.isDegraded()`, recorded as the new history status
+  **`DEGRADED`**, and announced as `TaskFailedEvent`. A durable history store that maps statuses by name must accept it.
+- **New `Tool.detachesWork(ToolInput)`** (default `false`), implemented by `Bash` and `Task` (`run_in_background`),
+  `Workflow` and `WorkflowJs` (`mode: background`). A routine refuses such a call before calling the tool, and at
+  registration when the bound runtime's tool can be resolved. A tool that wraps another must delegate it.
+- **Storage.** `aimon-session-mongodb` writes the step field `continueOnFailure` only when it is `true`; documents
+  without it read as `false`.
+
 ### Added: a free-text explanation on interrupts
 
 An interrupt can now say why in words, next to its `InterruptReason` — "wrong directory", "deploy freeze". It is for

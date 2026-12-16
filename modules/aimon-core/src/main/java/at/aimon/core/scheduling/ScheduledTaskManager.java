@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import at.aimon.core.agent.AgentRuntimeId;
 import at.aimon.core.agent.AgentRuntimeRegistry;
 import at.aimon.core.agent.interrupt.InterruptReason;
+import at.aimon.core.agent.tool.Tool;
 import at.aimon.core.base.Principal;
 import at.aimon.core.scheduling.cron.UnixCronExpression;
 import at.aimon.core.scheduling.event.ScheduledTaskEventPublisher;
@@ -372,7 +373,10 @@ public class ScheduledTaskManager {
      * @throws InvalidCronExpressionException
      *             if the cron expression is invalid, or if the installed scheduler cannot express it
      * @throws IllegalArgumentException
-     *             if the task's timezone is not a zone id {@link ZoneId#of(String)} accepts
+     *             if the task's timezone is not a zone id {@link ZoneId#of(String)} accepts, or its routine breaks a
+     *             rule that can be checked before it fires: unreadable {@code tool_params}, a duplicate or all-digit
+     *             step id, a malformed reference or one to a step that does not run earlier, or a call that would
+     *             return before its work is done (see {@code RoutineValidator})
      * @throws UnresolvableBoundRuntimeException
      *             if the task's bound runtime is not registered and the check is on (see
      *             {@link Builder#validateBoundRuntime(boolean)})
@@ -383,6 +387,7 @@ public class ScheduledTaskManager {
         // Validate cron expression
         validateCronExpression(task.getCronExpression());
         zoneOf(task);
+        RoutineValidator.validate(task.getRoutine(), toolName -> findTool(task.getBoundRuntimeId(), toolName));
 
         // A task bound to a runtime nobody can resolve would be stored, scheduled and reported as scheduled, and then
         // fail at every fire with nobody left to tell. This is the last point the caller is still listening.
@@ -403,6 +408,17 @@ public class ScheduledTaskManager {
         eventPublisher.publish(new TaskRegisteredEvent(task));
 
         return task;
+    }
+
+    /**
+     * Finds a tool on the task's bound runtime for the registration-time routine check, empty when there is no
+     * registry, no such runtime yet, or no such tool.
+     */
+    private Optional<Tool> findTool(AgentRuntimeId runtimeId, String toolName) {
+        if (agentRuntimeRegistry == null) {
+            return Optional.empty();
+        }
+        return agentRuntimeRegistry.get(runtimeId).flatMap(runtime -> runtime.findToolByName(toolName));
     }
 
     private void saveAndSchedule(ScheduledTask task) {

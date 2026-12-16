@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,14 +25,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
@@ -208,14 +205,6 @@ public class RoutineExecutor {
      * {@code QUOTA_EXCEEDED} error has nothing to do with LLM usage.
      */
     private static final String QUOTA_STOP_PREFIX = "Execution stopped: " + CompletionReason.QUOTA_EXCEEDED.name();
-
-    /**
-     * Pattern for template variables: $step.index.result where index is a 0-based step index.
-     */
-    private static final Pattern TEMPLATE_PATTERN = Pattern.compile("\\$step\\.([0-9]+)\\.result");
-
-    private static final TypeReference<Map<String, Object>> MAP_TYPE_REF = new TypeReference<>() {
-    };
 
     @ExternallyManaged
     private final AgentRuntimeRegistry agentRuntimeRegistry;
@@ -783,7 +772,8 @@ public class RoutineExecutor {
         final CancellationSignal signal = coordinator.getSignal();
         final Instant startedAt = clock.instant();
         final List<StepResult> stepResults = new ArrayList<>();
-        final Map<String, String> stepOutputs = new HashMap<>();
+        final RunOutputs outputs = new RunOutputs(task.getRoutine());
+        final List<StepResult> toleratedFailures = new ArrayList<>();
 
         log.info("Starting routine execution for task '{}'", task.getId());
         logDefinitionDrift(task);
@@ -802,7 +792,8 @@ public class RoutineExecutor {
             }
 
             final RoutineStep step = task.getRoutine().get(i);
-            final Optional<StepResult> attempted = executeStep(task, step, i, context, stepOutputs,
+            outputs.current = i;
+            final Optional<StepResult> attempted = executeStep(task, step, i, context, outputs,
                     new StepRun(coordinator, trace, quota.guard));
             if (attempted.isEmpty()) {
                 // An interrupt arrived between the gate above and the step's own, so the step never started. Record
@@ -824,8 +815,7 @@ public class RoutineExecutor {
             }
 
             if (stepResult.isSuccess()) {
-                final int stepIndex = i;
-                stepResult.getStdout().ifPresent(stdout -> stepOutputs.put(String.valueOf(stepIndex), stdout));
+                outputs.succeeded(i, stepResult.getStdout());
                 eventPublisher.publish(new StepCompletedEvent(task, step, stepResult, i));
             } else {
                 // An interrupt that lands inside a step arrives here as an ordinary step failure — a terminated tool
@@ -836,6 +826,17 @@ public class RoutineExecutor {
                 }
 
                 eventPublisher.publish(new StepFailedEvent(task, step, stepResult, i));
+
+                // A tolerated failure lets the run go on. Safe because a later step that references this one fails in
+                // turn without calling its tool (RunOutputs), so nothing runs on a result that was never produced. A
+                // quota stop is not tolerated: the next step's fork or skill would stop the same way, over quota.
+                if (step.isContinueOnFailure() && !isQuotaStop(stepResult)) {
+                    outputs.failed(i);
+                    toleratedFailures.add(stepResult);
+                    log.warn("Step {} of task '{}' failed and is tolerated (continue_on_failure): {}", i, task.getId(),
+                            stepResult.getErrorMessage().orElse("no message"));
+                    continue;
+                }
 
                 final Instant completedAt = clock.instant();
                 final String errorMessage = stepResult.getErrorMessage().orElse("Step " + i + " failed");
@@ -849,6 +850,10 @@ public class RoutineExecutor {
             }
         }
 
+        if (!toleratedFailures.isEmpty()) {
+            return degraded(task, stepResults, toleratedFailures, startedAt);
+        }
+
         final Instant completedAt = clock.instant();
         final RoutineResult result = RoutineResult.success(task.getId(), stepResults, startedAt, completedAt);
 
@@ -857,6 +862,36 @@ public class RoutineExecutor {
         eventPublisher.publish(new TaskCompletedEvent(task, result));
 
         return result;
+    }
+
+    /**
+     * Builds and announces the result of a run that went through every step with tolerated failures.
+     *
+     * <p>
+     * It is announced as a {@link TaskFailedEvent}, not as a completion: {@code TaskCompletedEvent} means every step
+     * succeeded, and a listener that alerts on failures must not quietly miss a run whose steps failed. A listener that
+     * cares about the difference reads {@link RoutineResult#isDegraded()}.
+     */
+    private RoutineResult degraded(ScheduledTask task, List<StepResult> stepResults, List<StepResult> toleratedFailures,
+            Instant startedAt) {
+        final StepResult first = toleratedFailures.get(0);
+        final String errorMessage = "Step " + first.getStepIndex() + " failed: "
+                + first.getErrorMessage().orElse("no message")
+                + (toleratedFailures.size() > 1 ? " (+" + (toleratedFailures.size() - 1) + " more)" : "");
+        final Instant completedAt = clock.instant();
+        final RoutineResult result = RoutineResult.degraded(task.getId(), stepResults, errorMessage, startedAt,
+                completedAt);
+
+        log.warn("Routine execution for task '{}' completed degraded, {} tolerated failure(s): {}", task.getId(),
+                toleratedFailures.size(), errorMessage);
+        eventPublisher.publish(new TaskFailedEvent(task, result));
+
+        return result;
+    }
+
+    /** Whether a step's failure is a usage-quota stop (see {@link #QUOTA_STOP_PREFIX}). */
+    private static boolean isQuotaStop(StepResult stepResult) {
+        return stepResult.getErrorMessage().map(message -> message.contains(QUOTA_STOP_PREFIX)).orElse(false);
     }
 
     /**
@@ -1135,7 +1170,7 @@ public class RoutineExecutor {
      *         records nothing for a step that never started
      */
     private Optional<StepResult> executeStep(ScheduledTask task, RoutineStep step, int stepIndex, ToolContext context,
-            Map<String, String> stepOutputs, StepRun run) {
+            RunOutputs outputs, StepRun run) {
         final InterruptCoordinator coordinator = run.coordinator;
         final CancellationSignal signal = coordinator.getSignal();
         final Instant startedAt = clock.instant();
@@ -1164,8 +1199,8 @@ public class RoutineExecutor {
 
                 final Tool tool = resolveTool(task.getBoundRuntimeId(), step);
                 noRetry = retryRefusal(tool, step.getTool());
-                final ToolResult toolResult = executeWithTimeout(tool, step, context, stepOutputs, coordinator,
-                        attemptTrace);
+                final ToolInput input = prepareInput(tool, step, outputs);
+                final ToolResult toolResult = executeWithTimeout(tool, step, input, context, coordinator, attemptTrace);
                 attemptTrace.recordResult(toolResult, signal);
 
                 final Optional<String> haltReason = toolResult.getHaltReason();
@@ -1184,6 +1219,15 @@ public class RoutineExecutor {
                     noRetry = "the tool marked the failure as not retryable";
                 }
                 log.warn("Step {} attempt {} failed for task '{}': {}", stepIndex, attemptCount, task.getId(),
+                        lastError);
+            } catch (StepRefusedException e) {
+                // Refused before the tool was called, for a reason the same input gives every time: a reference with
+                // nothing to stand for, unreadable tool_params, a call that would detach. A retry would be refused the
+                // same way, so this attempt is the last whatever the step's retry count says.
+                lastError = e.getMessage();
+                noRetry = "the step's input was refused before its tool was called";
+                attemptTrace.recordError(lastError);
+                log.warn("Step {} of task '{}' refused before its tool was called: {}", stepIndex, task.getId(),
                         lastError);
             } catch (TimeoutException e) {
                 lastError = "Step timed out after " + step.getTimeout() + " (outcome unknown: the tool may have"
@@ -1380,11 +1424,8 @@ public class RoutineExecutor {
      * to the pool: an attempt that fails before that never ran a tool, so it leaves no TOOL span, and its error reaches
      * the ROUTINE span through the run's result.
      */
-    private ToolResult executeWithTimeout(Tool tool, RoutineStep step, ToolContext context,
-            Map<String, String> stepOutputs, InterruptCoordinator coordinator, StepAttemptTrace attemptTrace)
-            throws TimeoutException {
-        final ToolInput input = buildToolInput(step, stepOutputs);
-
+    private ToolResult executeWithTimeout(Tool tool, RoutineStep step, ToolInput input, ToolContext context,
+            InterruptCoordinator coordinator, StepAttemptTrace attemptTrace) throws TimeoutException {
         final InterruptBehavior behavior = tool.getInterruptBehavior();
         final boolean needsRegistrar = behavior == InterruptBehavior.THREAD_INTERRUPT
                 || behavior == InterruptBehavior.EXTERNALLY_TERMINATED;
@@ -1435,115 +1476,112 @@ public class RoutineExecutor {
         }
     }
 
-    private ToolInput buildToolInput(RoutineStep step, Map<String, String> stepOutputs) {
-        final String toolParamsJson = step.getToolParams();
-
-        // Parse the JSON string into a Map first
+    /**
+     * Builds a step's input from its {@code tool_params} and the run's earlier outputs, and refuses it if the call
+     * would detach.
+     *
+     * <p>
+     * The detach check reads the input after substitution: that is the input the tool would actually receive, and a
+     * value written as a reference is only known now. A declaration that throws is read as "detaches" &mdash; the input
+     * is one the tool could not have read either, and refusing is the side that cannot record unfinished work as done.
+     *
+     * <p>
+     * The {@code _steps} key still carries the outputs of the earlier successful steps that produced one, keyed by
+     * index, as it always has. It is neither widened nor relied on here (routine-step-composition design §3.4).
+     *
+     * @throws StepRefusedException
+     *             if the input cannot be built or the call would detach
+     */
+    private ToolInput prepareInput(Tool tool, RoutineStep step, RunOutputs outputs) throws StepRefusedException {
         final Map<String, Object> toolParams;
-        if (toolParamsJson.isEmpty()) {
-            toolParams = new HashMap<>();
-        } else {
-            try {
-                toolParams = new HashMap<>(objectMapper.readValue(toolParamsJson, MAP_TYPE_REF));
-            } catch (JsonProcessingException e) {
-                throw new IllegalArgumentException(
-                        "Failed to parse tool_params JSON for step '" + step.getTool() + "': " + e.getMessage(), e);
-            }
+        try {
+            toolParams = RoutineReferences.parseToolParams(step, objectMapper);
+            RoutineReferences.resolveAll(toolParams, outputs, objectMapper);
+        } catch (RoutineReferences.ReferenceException e) {
+            throw new StepRefusedException(e.getMessage());
         }
-
-        // Resolve template variables in the parsed params
-        resolveTemplateParams(toolParams, stepOutputs);
-
-        // Also inject step outputs for direct access if needed
-        if (!stepOutputs.isEmpty()) {
-            toolParams.put("_steps", Map.copyOf(stepOutputs));
+        if (!outputs.legacyView.isEmpty()) {
+            toolParams.put("_steps", Map.copyOf(outputs.legacyView));
         }
+        final ToolInput input = ToolInput.of(toolParams);
 
-        return ToolInput.of(toolParams);
+        boolean detaches;
+        try {
+            detaches = tool.detachesWork(input);
+        } catch (RuntimeException e) {
+            log.warn("Tool '{}' could not say whether a call detaches; refusing the step: {}", step.getTool(),
+                    e.toString());
+            detaches = true;
+        }
+        if (detaches) {
+            throw new StepRefusedException("Tool '" + step.getTool() + "' was called in a mode that returns before its"
+                    + " work is done (a background run). A routine step must finish its work: call it in the"
+                    + " foreground, with a timeout_ms long enough for it");
+        }
+        return input;
     }
 
     /**
-     * Resolves template variables in all string values within a map.
+     * Why a step was refused before its tool was called. The message is the step's error.
+     */
+    private static final class StepRefusedException extends Exception {
+
+        private static final long serialVersionUID = 1L;
+
+        private StepRefusedException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * What one run's steps have produced so far, and the lookup its references resolve against.
      *
      * <p>
-     * Recursively walks through the map and replaces $step.index.result with the actual output from the referenced step
-     * in all string values, including those nested in maps and lists.
-     * </p>
-     *
-     * @param params
-     *            the map to resolve template variables in (modified in place)
-     * @param stepOutputs
-     *            map of step index (as string) to output values
+     * A reference resolves only to a step that ran before the current one and succeeded; one that failed under
+     * {@code continue_on_failure} has no output, and a step that references it fails in turn. A step that succeeded
+     * without output stands for the empty string.
      */
-    @SuppressWarnings("unchecked")
-    private void resolveTemplateParams(Map<String, Object> params, Map<String, String> stepOutputs) {
-        if (stepOutputs.isEmpty()) {
-            return;
+    private static final class RunOutputs implements RoutineReferences.Outputs {
+
+        private final Map<String, Integer> idIndex;
+        private final Map<Integer, String> outputs = new HashMap<>();
+        private final Set<Integer> failedSteps = new HashSet<>();
+        /** The {@code _steps} view: index to output, for successful steps that produced one. */
+        private final Map<String, String> legacyView = new HashMap<>();
+        /** The index of the step being prepared. */
+        private int current;
+
+        private RunOutputs(List<RoutineStep> routine) {
+            idIndex = RoutineReferences.idIndex(routine);
         }
 
-        for (Map.Entry<String, Object> entry : params.entrySet()) {
-            final Object value = entry.getValue();
-            if (value instanceof String stringValue) {
-                entry.setValue(resolveTemplateString(stringValue, stepOutputs));
-            } else if (value instanceof Map) {
-                resolveTemplateParams((Map<String, Object>) value, stepOutputs);
-            } else if (value instanceof List) {
-                resolveTemplateList((List<Object>) value, stepOutputs);
+        private void succeeded(int index, Optional<String> stdout) {
+            outputs.put(index, stdout.orElse(""));
+            stdout.ifPresent(value -> legacyView.put(String.valueOf(index), value));
+        }
+
+        private void failed(int index) {
+            failedSteps.add(index);
+        }
+
+        @Override
+        public String output(RoutineReferences.Reference reference) throws RoutineReferences.ReferenceException {
+            final int index = RoutineReferences.targetIndex(reference, idIndex);
+            if (index >= current) {
+                throw new RoutineReferences.ReferenceException(
+                        reference.raw() + " refers to step " + index + ", which does not run before this step");
             }
-        }
-    }
-
-    /**
-     * Resolves template variables in all string values within a list.
-     *
-     * @param list
-     *            the list to resolve template variables in (modified in place)
-     * @param stepOutputs
-     *            map of step index (as string) to output values
-     */
-    @SuppressWarnings("unchecked")
-    private void resolveTemplateList(List<Object> list, Map<String, String> stepOutputs) {
-        for (int i = 0; i < list.size(); i++) {
-            final Object value = list.get(i);
-            if (value instanceof String stringValue) {
-                list.set(i, resolveTemplateString(stringValue, stepOutputs));
-            } else if (value instanceof Map) {
-                resolveTemplateParams((Map<String, Object>) value, stepOutputs);
-            } else if (value instanceof List) {
-                resolveTemplateList((List<Object>) value, stepOutputs);
+            if (failedSteps.contains(index)) {
+                throw new RoutineReferences.ReferenceException(
+                        reference.raw() + " has no value: step " + index + " failed");
             }
+            final String output = outputs.get(index);
+            if (output == null) {
+                throw new RoutineReferences.ReferenceException(
+                        reference.raw() + " has no value: step " + index + " did not complete");
+            }
+            return output;
         }
-    }
-
-    /**
-     * Resolves template variables in a string value.
-     *
-     * <p>
-     * Replaces $step.index.result with the actual output from the referenced step, where index is a 0-based step index.
-     * </p>
-     *
-     * @param value
-     *            the string value to process
-     * @param stepOutputs
-     *            map of step index (as string) to output values
-     * @return the resolved string
-     */
-    private String resolveTemplateString(String value, Map<String, String> stepOutputs) {
-        if (stepOutputs.isEmpty() || !value.contains("$step.")) {
-            return value;
-        }
-
-        final Matcher matcher = TEMPLATE_PATTERN.matcher(value);
-        final StringBuilder result = new StringBuilder();
-
-        while (matcher.find()) {
-            final String stepIndex = matcher.group(1);
-            final String replacement = stepOutputs.getOrDefault(stepIndex, matcher.group(0));
-            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
-        }
-        matcher.appendTail(result);
-
-        return result.toString();
     }
 
     /**

@@ -37,6 +37,7 @@ public final class RoutineStep {
     private final int maxRetries;
     private final Duration retryDelay;
     private final Duration timeout;
+    private final boolean continueOnFailure;
 
     private RoutineStep(Builder builder) {
         id = builder.id;
@@ -45,6 +46,7 @@ public final class RoutineStep {
         maxRetries = builder.maxRetries;
         retryDelay = builder.retryDelay;
         timeout = builder.timeout;
+        continueOnFailure = builder.continueOnFailure;
     }
 
     /**
@@ -116,6 +118,21 @@ public final class RoutineStep {
         return timeout;
     }
 
+    /**
+     * Whether a failure of this step lets the run go on to the next step instead of ending it.
+     *
+     * <p>
+     * Only a failure is tolerated. A halt, an interrupt and a usage-quota stop still end the run. A later step that
+     * references this step's result after it failed fails in turn, without calling its tool, so no step runs on a
+     * result that was never produced. A run that reaches its end with a tolerated failure is
+     * {@link RoutineResult#isDegraded() degraded}.
+     *
+     * @return {@code true} if the run continues past a failure of this step (default {@code false})
+     */
+    public boolean isContinueOnFailure() {
+        return continueOnFailure;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -125,20 +142,21 @@ public final class RoutineStep {
             return false;
         }
         final RoutineStep that = (RoutineStep) o;
-        return maxRetries == that.maxRetries && Objects.equals(id, that.id) && tool.equals(that.tool)
-                && toolParams.equals(that.toolParams) && retryDelay.equals(that.retryDelay)
-                && timeout.equals(that.timeout);
+        return maxRetries == that.maxRetries && continueOnFailure == that.continueOnFailure
+                && Objects.equals(id, that.id) && tool.equals(that.tool) && toolParams.equals(that.toolParams)
+                && retryDelay.equals(that.retryDelay) && timeout.equals(that.timeout);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, tool, toolParams, maxRetries, retryDelay, timeout);
+        return Objects.hash(id, tool, toolParams, maxRetries, retryDelay, timeout, continueOnFailure);
     }
 
     @Override
     public String toString() {
         return "RoutineStep{id='" + id + "', tool='" + tool + "', toolParams=" + toolParams + ", maxRetries="
-                + maxRetries + ", retryDelay=" + retryDelay + ", timeout=" + timeout + '}';
+                + maxRetries + ", retryDelay=" + retryDelay + ", timeout=" + timeout + ", continueOnFailure="
+                + continueOnFailure + '}';
     }
 
     /**
@@ -152,6 +170,7 @@ public final class RoutineStep {
         private int maxRetries = DEFAULT_MAX_RETRIES;
         private Duration retryDelay = DEFAULT_RETRY_DELAY;
         private Duration timeout = DEFAULT_TIMEOUT;
+        private boolean continueOnFailure;
 
         private Builder() {
         }
@@ -207,6 +226,18 @@ public final class RoutineStep {
                 throw new IllegalArgumentException("Timeout cannot be negative");
             }
             this.timeout = Duration.ofMillis(timeoutMs);
+            return this;
+        }
+
+        /**
+         * Sets whether a failure of this step lets the run continue (see {@link RoutineStep#isContinueOnFailure()}).
+         *
+         * @param continueOnFailure
+         *            {@code true} to continue past a failure of this step
+         * @return this builder
+         */
+        public Builder continueOnFailure(boolean continueOnFailure) {
+            this.continueOnFailure = continueOnFailure;
             return this;
         }
 

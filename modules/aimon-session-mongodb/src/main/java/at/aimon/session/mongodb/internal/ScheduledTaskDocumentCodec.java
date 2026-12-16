@@ -28,7 +28,8 @@ import at.aimon.core.scheduling.ScheduledTaskId;
  *   description: "...",                  // omitted when absent
  *   cronExpression: "0 2 * * *",
  *   timezone: "Asia/Seoul",              // omitted when absent
- *   routine: [ { id, tool, toolParams, maxRetries, retryDelay: "PT5S", timeout: "PT5M" }, ... ],
+ *   routine: [ { id, tool, toolParams, maxRetries, retryDelay: "PT5S", timeout: "PT5M",
+ *                continueOnFailure: true }, ... ],   // continueOnFailure omitted when false
  *   owner: { type: "USER", id: "...", displayName: "..." },
  *   boundRuntimeId: "agent:ops",
  *   agentDefinitionVersion: "...",       // omitted when absent
@@ -101,6 +102,7 @@ public final class ScheduledTaskDocumentCodec {
     private static final String STEP_MAX_RETRIES = "maxRetries";
     private static final String STEP_RETRY_DELAY = "retryDelay";
     private static final String STEP_TIMEOUT = "timeout";
+    private static final String STEP_CONTINUE_ON_FAILURE = "continueOnFailure";
 
     /**
      * Encodes a task as the document stored under its id.
@@ -185,17 +187,24 @@ public final class ScheduledTaskDocumentCodec {
         if (step.getId() != null) {
             doc.append(STEP_ID, step.getId());
         }
-        return doc.append(STEP_TOOL, step.getTool()).append(STEP_TOOL_PARAMS, step.getToolParams())
+        doc.append(STEP_TOOL, step.getTool()).append(STEP_TOOL_PARAMS, step.getToolParams())
                 .append(STEP_MAX_RETRIES, step.getMaxRetries())
                 .append(STEP_RETRY_DELAY, step.getRetryDelay().toString())
                 .append(STEP_TIMEOUT, step.getTimeout().toString());
+        // Written only when set, so a document stored before the field existed and one written for a step that does
+        // not use it are the same bytes, and either decodes to the default.
+        if (step.isContinueOnFailure()) {
+            doc.append(STEP_CONTINUE_ON_FAILURE, true);
+        }
+        return doc;
     }
 
     private static RoutineStep decodeStep(Document doc) {
         return RoutineStep.builder().id(doc.getString(STEP_ID)).tool(doc.getString(STEP_TOOL))
                 .toolParams(doc.getString(STEP_TOOL_PARAMS)).maxRetries(doc.getInteger(STEP_MAX_RETRIES))
                 .retryDelay(Duration.parse(doc.getString(STEP_RETRY_DELAY)))
-                .timeout(Duration.parse(doc.getString(STEP_TIMEOUT))).build();
+                .timeout(Duration.parse(doc.getString(STEP_TIMEOUT)))
+                .continueOnFailure(Boolean.TRUE.equals(doc.getBoolean(STEP_CONTINUE_ON_FAILURE))).build();
     }
 
     private static Principal decodeOwner(Document owner) {
