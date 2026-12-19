@@ -1,4 +1,4 @@
-# LLM 설정 표면 — 등록 항목 36건 (열림 9 · 닫힘 27)
+# LLM 설정 표면 — 등록 항목 37건 (열림 10 · 닫힘 27)
 
 출처는 #46 이다 — 모델 capability 표를 CLI yaml 과 스타터 프로퍼티에서 확장할 수 있게 한 작업.
 설계는 옛 `model-capability-config-key.md`(지금은 [`../design/llm/configuration-surface.md`](../design/llm/configuration-surface.md)) 이고,
@@ -2003,6 +2003,11 @@ function tools, use /v1/responses or set reasoning_effort to 'none'."*(`param: r
 
 **언제 다시 볼까.** Anthropic 배포가 `topP` 기본값을 요구할 때.
 
+**전제가 바뀌었다 (2026-12-19).** Anthropic 클라이언트가 쓰는 API 버전 2026-10-21 은 모든 모델에서 샘플링 파라미터를 400
+으로 거절하므로, 클라이언트는 샘플링 값을 어디서 오든 싣지 않는다 — `temperature` 키도 받아서 범위만 검사하고 보내지
+않는다([`configuration-surface.md`](../design/llm/configuration-surface.md) §3.3, [`request-parameters.md`](../design/llm/request-parameters.md) §3.4).
+위의 "클라이언트 폴백" 과 `[0.95, 1.0]` 창이라는 전제는 더 이상 없고, 키를 더해도 실을 곳이 없다. 닫을지는 아직 정하지 않았다.
+
 ---
 
 ## L-31 — `thinkingMode: off` 는 기본 모델 `claude-sonnet-5-5` 에서 thinking 을 끄지 못한다
@@ -2029,6 +2034,11 @@ function tools, use /v1/responses or set reasoning_effort to 'none'."*(`param: r
 리졸버 분기 + SDK 3.3.0 이 모르는 `between_tools` 를 `putAdditionalBodyProperty` 로 쓰기다.
 
 **언제 다시 볼까.** `OFF` 에서 thinking 토큰이 과금된다는 보고가 오거나, SDK 가 `between_tools` 를 모델링할 때.
+
+**트리거 하나가 발화했다 (2026-12-19).** anthropic-java 3.8.0 은 `ThinkingConfigBetweenTools` 와
+`ThinkingConfigParam.ofBetweenTools(…)` 를 가진다 — 위 처방의 `putAdditionalBodyProperty` 는 필요 없고, 설계의 기각 이유에서
+"SDK 가 모델링하지 않는다" 는 빠졌다([`anthropic-thinking.md`](../design/llm/anthropic-thinking.md) §9). 계약 변경이라는 이유와
+모델별 모양이 다르다는 이유는 그대로이므로 항목은 열린 채로 둔다. 아직 다시 보지 않았다.
 
 ## L-32 — 가격표가 Haiku 5.5 의 100K 초과 요금을 적을 수 없다
 
@@ -2152,6 +2162,29 @@ reportIfThinkingBlockBindingRejected`.
 객체 모양이다. `AnthropicStreamingMapper.onMessageStart` 가 읽는 첫 자리(`event.message()._additionalProperties()`)가
 바로 그곳이라 코드는 바꾸지 않았다. 나머지 세 자리는 다른 모델·후속 버전을 위해 남긴다. 측정한 모양 그대로의 픽스처를
 `AnthropicThinkingBlockBindingTest#streamingDropsAtTheMeasuredPlace` 로 더했다.
+
+---
+
+## L-37 — `claude-sonnet-4-5` 는 은퇴일이 지났는데 수명 경고가 아직 미래형이다
+
+*(2026-12-19 등록. 출처는 `docs/design/llm/` 두 번째 정리.)*
+
+**무엇을.** `claude-sonnet-4-5` 가 은퇴일(2026-11-30) 뒤에 실제로 404 인지 한 번 재고, 그렇다면
+`AnthropicModelLifecycle` 에서 은퇴 항목으로 옮긴다.
+
+**왜.** 관측 가능한 결과 — 그 이름을 고정한 배포는 지금도 "is deprecated and retires on 2026-11-30, after which requests to it
+fail with 404" 라는 WARN 을 받는다. 문장이 지난 날짜를 미래형으로 말한다. 코드는 날짜를 비교하지 않으므로 저절로 바뀌지
+않는다. 설계 문서는 날짜 중립으로 고쳤다([`model-name-resolution.md`](../design/llm/model-name-resolution.md) §8,
+[`model-capabilities.md`](../design/llm/model-capabilities.md) §6.2).
+
+**어디.** 2026-12-19 — `AnthropicModelLifecycle` 의 deprecated 표, `InMemoryModelCapabilityRegistry` 의 `claude-sonnet-4-5` 행
+주석, `AnthropicConfig` 의 기본 모델 주석.
+
+**심각도 (규칙 셋).** 경고 문구만의 문제다. 404 가 맞다면 그 이름을 고정한 배포는 이미 매 요청이 실패한다.
+
+**처방은 적용해 보지 않았다 (규칙 다섯).** 과금되는 라이브 요청이 하나 필요하다.
+
+**언제 다시 볼까.** 다음에 Anthropic 라이브 테스트를 돌릴 때.
 
 ## 관련 문서
 

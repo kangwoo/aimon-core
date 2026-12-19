@@ -32,7 +32,8 @@ import at.aimon.core.agent.AgentRuntimeId;
  * <li>{@link #getPreviousAttemptIndex()} — the 0-based attempt index that was discarded
  * <li>{@link #getNextAttemptIndex()} — the 0-based attempt index that will begin next (strictly greater than the
  * previous one)
- * <li>{@link #getReason()} — short human-readable cause (e.g., {@code "5xx_retry"}, {@code "fallback_model"})
+ * <li>{@link #getReason()} — short human-readable cause (the failure's simple class name, e.g.
+ * {@code "LlmRateLimitedException"}, or {@code "fallback_model"})
  * </ul>
  *
  * <p>

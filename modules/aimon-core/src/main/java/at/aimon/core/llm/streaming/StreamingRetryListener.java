@@ -23,8 +23,8 @@ public interface StreamingRetryListener {
      * @param nextAttempt
      *            the zero-based index of the upcoming attempt
      * @param reason
-     *            short human-readable reason (e.g., {@code "5xx_retry"}, {@code "fallback_model"},
-     *            {@code "429_retry"})
+     *            short human-readable reason — the gateway passes the simple class name of the failure that
+     *            triggered the retry (e.g., {@code "LlmRateLimitedException"}) or {@code "fallback_model"}
      */
     void onRetry(int previousAttempt, int nextAttempt, String reason);
 

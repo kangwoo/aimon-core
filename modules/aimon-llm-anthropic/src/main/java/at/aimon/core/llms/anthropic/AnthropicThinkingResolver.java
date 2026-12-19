@@ -173,7 +173,8 @@ final class AnthropicThinkingResolver {
     }
 
     private static ThinkingConfigAdaptive withBinding(ThinkingConfigAdaptive.Builder adaptive) {
-        // The same escape hatch `display` uses: SDK 3.3.0 does not model block_binding.
+        // The SDK's additional-property escape hatch: the non-beta ThinkingConfigAdaptive does not model
+        // block_binding (only the beta namespace does).
         return adaptive
                 .putAdditionalProperty(BLOCK_BINDING, JsonValue.from(Map.of(PREFIX_MISMATCH_BEHAVIOR, DROP_BLOCK)))
                 .build();
@@ -193,10 +194,9 @@ final class AnthropicThinkingResolver {
     private AnthropicThinkingResolution.Builder resolveAdaptiveThinking(AnthropicThinkingResolution.Builder resolution,
             ReasoningEffort effort) {
         final ThinkingConfigAdaptive.Builder adaptive = ThinkingConfigAdaptive.builder();
-        // putAdditionalProperty rather than a typed setter because this SDK version does not model `display` --
-        // ThinkingConfigAdaptive carries `type` and nothing else. It is the SDK's own escape hatch
-        // (@JsonAnySetter/@JsonAnyGetter) and the one this repository already uses to write unmodelled request
-        // fields; when the SDK grows the field, one line changes here.
+        // Written with putAdditionalProperty, the SDK's own escape hatch (@JsonAnySetter/@JsonAnyGetter). The SDK now
+        // models `display` (ThinkingConfigAdaptive.Builder#display), so this could move to the typed setter; the
+        // wire is the same either way.
         config.getThinkingDisplay()
                 .ifPresent(display -> adaptive.putAdditionalProperty("display", JsonValue.from(display.wireValue())));
 

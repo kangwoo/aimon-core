@@ -444,9 +444,6 @@ sampling parameters; it is being omitted and the call will succeed without it."`
   [`configuration-surface.md`](configuration-surface.md) §3.3)
 - **reasoning 모델에 effort 를 설정하지 않았을 때 명시 effort 를 늘 보낼지** — 현재는 보내지 않고 서버 기본값에 맡긴다.
   기술자에 정책 기본값을 넣는 모양은 기각했지만(§6), 명시 전송 자체를 하지 않기로 닫은 판단은 기록되지 않았다. 백로그 미등록
-- **OpenAI 클라이언트의 Chat 라우팅 summary 경고 두 개(`reasoningSummaryOffResponsesPath@` ·
-  `reasoningSummaryWithResponsesDisabled@`)는 아직 "is configured" 라고 말한다** — §5.2 의 문구 규칙과 어긋난다. summary
-  값도 에이전트 정의와 서브에이전트 상속(§2.5)에서 온다. 문구 수정이 남아 있다. 백로그 미등록
 - **미설정 temperature 가 서버 기본값(1.0)으로 샘플링되는 것이 에이전트 동작에 주는 영향은 측정되지 않았다** — 값을
   원하는 배포가 설정할 판단으로 남긴다. 백로그 미등록
 

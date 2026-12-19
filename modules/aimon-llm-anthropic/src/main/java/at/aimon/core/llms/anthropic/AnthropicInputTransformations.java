@@ -13,11 +13,11 @@ import com.fasterxml.jackson.core.type.TypeReference;
  * dropped.
  *
  * <p>
- * SDK 3.3.0 does not model the field, so it is read from the additional properties of the blocking
- * {@code Message} or of a streaming {@code message_start} / {@code message_delta} event. Not every drop is a prompt
- * prefix edit: the vendor also drops blocks another model produced (a model switch) and blocks another account
- * produced ({@code organization_binding_mismatch}). So drops are grouped by each entry's {@code reason}, one signature
- * per reason, and only the prefix reason gets a cause hint.
+ * The non-beta SDK types do not model the field (only the beta namespace does), so it is read from the additional
+ * properties of the blocking {@code Message} or of a streaming {@code message_start} / {@code message_delta} event. Not
+ * every drop is a prompt prefix edit: the vendor also drops blocks another model produced (a model switch) and blocks
+ * another account produced ({@code organization_binding_mismatch}). So drops are grouped by each entry's {@code
+ * reason}, one signature per reason, and only the prefix reason gets a cause hint.
  *
  * <p>
  * The prefix reason is recognised by the substring {@code prefix}, and that rule rests on one measurement: the vendor's

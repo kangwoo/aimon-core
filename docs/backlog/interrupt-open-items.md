@@ -1,4 +1,4 @@
-# 중단·재시도가 남긴 열린 항목 — 등록 항목 10건 (열림 7 · 닫힘 3)
+# 중단·재시도가 남긴 열린 항목 — 등록 항목 11건 (열림 8 · 닫힘 3)
 
 [`design/agent-execution/interrupt.md`](../design/agent-execution/interrupt.md) 가 `IMPLEMENTED` 로
 닫힌 뒤에도 남은 항목들이다. **열림/닫힘의 정본은 이 문서다** — 설계 문서 §14 는 왜 미뤘는지의 근거를
@@ -570,6 +570,9 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 **언제 다시 볼까** — openai-java 를 올릴 때마다 `openai-java-client-okhttp` 의 `OkHttpClient.kt` 에서
 `Response.toHttpResponse()` 의 `close()` 가 여전히 `body!!.close()` 인지 본다. 아니게 되는 날 자체 전송을 지운다.
 
+**재확인 (2026-12-19).** openai-java 4.101.0 의 `OkHttpClientKt$toHttpResponse$1.close()` 도 여전히 `body!!.close()` 다
+(바이트코드로 확인). 자체 전송은 그대로 둔다.
+
 ---
 
 ## 7. SDK 의 backoff sleep 중에 온 취소는 sleep 이 끝나야 돌아온다 — **열림 (트리거 대기)**
@@ -607,6 +610,11 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 **언제 다시 볼까** — `OpenAIConfig` 에 Azure 설정이 들어오거나 `baseUrl` 이 Azure 를 가리키는 배포가 생길 때.
 그리고 openai-java 를 올릴 때마다 — `openai-java-client-okhttp` 의 `OkHttpClient.kt` 를 이 전송과 다시 대조한다
 (인터셉터 · 타임아웃 헤더 · 리다이렉트 · 오류 래핑). 6번의 점검과 같은 자리다.
+
+**재대조가 밀려 있다 (2026-12-19).** openai-java 는 4.78.1 에서 4.101.0 으로 올랐지만 그동안 `OkHttpClient.kt` 와 이 전송의
+대조는 기록되지 않았다. 4.101.0 에서는 6번의 `close()` 점검만 했고, 인터셉터 · 타임아웃 헤더 · 리다이렉트 · 오류 래핑 대조는
+남아 있다([`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.7 (e) 의
+목록이 대조할 자리다).
 
 ---
 
@@ -653,3 +661,21 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 
 **언제 다시 볼까** — 스케줄 태스크 취소 API 에 사유 입력을 받자는 요구가 생기거나, 자식 실행(서브에이전트·워크플로)의 종단
 이벤트를 부모와 따로 렌더하는 소비자가 생기거나, 이벤트를 구독하지 않는 동기 호출자가 중단 이유를 보여 줘야 할 때.
+
+---
+
+## 11. `LlmCancellation.onCancel` 은 등록을 뗄 수 없다 — **열림 (트리거 대기)**
+
+**무엇을** — `CancellationSignal.onCancel` 처럼 `LlmCancellation.onCancel` 도 `Registration` 을 돌려주게 할지 정한다. 공개 SPI
+변경이다.
+
+**왜** — 지금은 필요가 없다. 실행기의 브릿지는 실행당 리스너 하나가 호출마다 레버를 바꿔 끼우고, abort 객체는 자기 호출의
+레버만 쥐므로 늦은 abort 가 다음 호출을 끊지 않는다([`design/llm/cancellation.md`](../design/llm/cancellation.md) §4.5 · §6).
+짧게 사는 등록을 토큰에 직접 거는 호출자가 생기면 그 등록이 토큰만큼 산다. abort/close 분리 계획(지금은 삭제 — 원문은
+`git show 41b08e84:docs/design/llm/cancellation-abort-close.md` §3)이 후속으로 미뤘고 어디에도 등록되지 않았던 것을 2026-12-19
+에 올렸다.
+
+**어디** *(2026-12-19 확인)* — `LlmCancellation#onCancel`(반환형 `void`), `SignalBackedLlmCancellation`,
+[`design/llm/cancellation.md`](../design/llm/cancellation.md) §11.
+
+**언제 다시 볼까** — 실행기 브릿지 밖에서 `LlmCancellation` 에 호출 단위 리스너를 거는 코드가 생길 때.

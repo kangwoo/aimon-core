@@ -586,7 +586,7 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 ## 11. 남은 것
 
 - **`claude-sonnet-4-5` 가 공지된 은퇴일 뒤에 실제로 404 로 답하는지 재지 않았다.** 수명 표(§8)는 그 이름을 deprecated
-  로 분류하고, 표는 날짜를 비교하지 않는다. 백로그에 등록하지 않았다.
+  로 분류하고, 표는 날짜를 비교하지 않는다([L-37](../../backlog/llm-config-surface-open-items.md)).
 - **관문 A 의 3 밖 provider/호스트 불일치는 침묵한다**(§7.1 의 수용한 거짓 음성). 첫 요청에서 실패하고, 모델 검사로는 그
   이유를 이름할 수 없어 이 검사의 범위에 두지 않았다. 백로그에 등록하지 않았다.
 - **OpenAI API 가 `claude-*` 이름에 무엇을 답하는지 측정하지 않았다.** 경고 문구는 그 답에 기대지 않는다(Anthropic 방향만

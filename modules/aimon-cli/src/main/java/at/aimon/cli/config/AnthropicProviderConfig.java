@@ -124,13 +124,13 @@ public class AnthropicProviderConfig {
     }
 
     /**
-     * 이 배포의 기본 {@code temperature} — 에이전트 정의가 자기 값을 적지 않은 요청에만 실린다.
+     * 이 배포의 기본 {@code temperature} — <b>받아서 범위를 검사하지만 요청에는 싣지 않는다.</b>
      *
      * <p>
-     * <b>우선순위는 셋이고 여기가 가운데다.</b> 에이전트 정의의 {@code model.temperature} 가 있으면 그것이 이기고,
-     * 없으면 이 값이 실리며, 둘 다 없으면 <b>아무것도 실리지 않아</b> 서버 기본값이 적용된다
-     * ({@code docs/design/llm/request-parameters.md} §2). 서브에이전트 요청도 같은 규칙이다: 띄운 에이전트의 값을
-     * 물려받고, 그 정의에 값이 없으면 아무것도 싣지 않으므로 이 키가 닿는다(같은 문서 §3.5).
+     * 클라이언트가 쓰는 Anthropic API 버전은 모든 모델에서 샘플링 파라미터를 400 으로 거절하므로, 이 키의 값도
+     * 에이전트 정의의 {@code model.temperature} 도 와이어에 닿지 않고, 값이 있으면 클라이언트가 값과 모델마다 한 번
+     * 경고한다({@code docs/design/llm/request-parameters.md} §3.4, {@code configuration-surface.md} §3.3). 키를 남기는
+     * 이유는 이미 값을 적은 배포가 이 변경 하나로 기동 실패하지 않게 하기 위해서다.
      *
      * <p>
      * <b>Anthropic 의 범위는 {@code 0.0}–{@code 1.0} 이다</b> — OpenAI 의 {@code 0.0}–{@code 2.0} 과 다르고,
@@ -139,13 +139,8 @@ public class AnthropicProviderConfig {
      * 이름으로 기동이 실패한다.
      *
      * <p>
-     * <b>실리지 않는 요청이 둘 있고, 둘 다 클라이언트가 한 번 경고한다.</b> thinking 파라미터가 실린 요청
-     * (Anthropic 은 thinking 과 {@code temperature} 를 함께 받지 않는다), 그리고 내장 capability 행이 샘플링을 받지
-     * 않는다고 적은 모델.
-     *
-     * <p>
-     * <b>이 블록의 샘플링 키는 이것 하나다.</b> Anthropic API 에는 penalty 가 없고, 이 클라이언트는 {@code top_p} 를
-     * 요청의 {@code LlmModel} 에서만 읽는다 — 그래서 여기에 {@code topP} 를 적으면 모르는 키로 거절된다.
+     * <b>이 블록의 샘플링 키는 이것 하나다.</b> Anthropic API 에는 penalty 가 없고, {@code top_p} 도 보내지
+     * 않는다 — 그래서 여기에 {@code topP} 를 적으면 모르는 키로 거절된다.
      *
      * @return 적힌 값, 또는 적지 않았으면 null
      */
