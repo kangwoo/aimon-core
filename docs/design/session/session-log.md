@@ -362,6 +362,8 @@ GC 는 턴 끝 저장 뒤에만 돌므로, 다시 열리지 않는 세션의 고
 
 `JsonSessionSnapshotCodec` 은 `version` 필드를 항상 쓰고 decode 는 모르는 값에 실패한다. `version: 2` 가 `SessionLogState` 를 담는다.
 v2 문서의 `viewState` 는 객체(`summarySpan` · `droppedRanges` · `elisions`)이고 비어 있지 않을 때만 쓴다. 없으면 빈 것으로 읽는다.
+메시지 한 개의 JSON 모양 — 콘텐츠 블록과 `reasoning` 배열 — 은 [`../llm/multimodal-content.md` §7](../llm/multimodal-content.md#7-블록을-아는-소비자)과
+[`../llm/reasoning-traces.md` §3.2](../llm/reasoning-traces.md#32-영속--코덱의-reasoning-배열-형식-버전과-무관-양방향-관용)가 정본이고, 두 형식 버전이 같은 메시지 인코딩을 쓴다.
 
 세션 백엔드는 전사를 불투명 문자열로 저장하므로 **백엔드의 레코드 저장 코드는 형식과 무관하다.** 같은 코덱을 서브에이전트 resume
 스냅샷(`VfsSessionSnapshotStore`, 공유 파일 시스템)도 쓴다.

@@ -1,8 +1,8 @@
 # Anthropic thinking 요청 해석 (Anthropic Thinking)
 
 > Status: **IMPLEMENTED** — 네 thinking mode(`AUTO` 포함)와 네 방언 상수(`EITHER` 포함)의 해석표, budget ladder 와
-> clamp, adaptive 모양 전용 `display`, 로거 없는 리졸버가 기록하고 완성된 요청이 방출을 정하는 보고 계약이 들어가 있다.
-> 남은 것은 §11.
+> clamp, adaptive 모양 전용 `display`, adaptive 행의 thinking 블록 바인딩 와이어 모양(운반체 · 베타 헤더), 로거 없는
+> 리졸버가 기록하고 완성된 요청이 방출을 정하는 보고 계약이 들어가 있다. 남은 것은 §11.
 >
 > 적용 대상: `aimon-llm-anthropic` — `at.aimon.core.llms.anthropic`(`AnthropicThinkingMode`, `AnthropicThinkingResolver`,
 > `AnthropicThinkingResolution`, `AnthropicThinkingBudgets`, `AnthropicThinkingDisplay`, `AnthropicConfig`,
@@ -26,8 +26,8 @@ Anthropic 은 thinking 을 두 가지 요청 모양으로 받는다. 어느 모�
 
 | 개념 | 정본 |
 |---|---|
-| thinking 블록의 캡처·재전송, `replayThinkingBlocks` 의 뜻 | [`reasoning-traces.md`](reasoning-traces.md) |
-| thinking 이 실릴 때의 샘플링 파라미터 생략, divergence 보고 집합(once / recurring)과 상한 | [`request-parameters.md`](request-parameters.md) |
+| thinking 블록의 캡처·재전송, `replayThinkingBlocks` 의 뜻, thinking 블록 바인딩이 필요한 이유 · 드롭 보고 · 400 힌트 | [`reasoning-traces.md`](reasoning-traces.md) |
+| divergence 보고 집합(once / recurring)과 상한, Anthropic 샘플링 비전송 | [`request-parameters.md`](request-parameters.md) |
 | 모델별 방언 실측 결론과 내장 행, 모델 이름을 보지 않는다는 원칙 | [`model-capabilities.md`](model-capabilities.md) |
 | thinking 키의 설정 표면, 기동 실패와 키 경로 재던짐 | [`configuration-surface.md`](configuration-surface.md) |
 | 추론 델타의 전달 게이트와 채널 | [`streaming.md`](streaming.md) |
@@ -88,7 +88,7 @@ adaptive thinking is not supported on this model
 `AnthropicConfig.getMaxTokens()`)를 한 번 정하고, 그 이름으로 descriptor 를 한 번 해석해 두 결정 — 샘플링과 thinking —
 에 함께 쓴다. thinking 쪽 결정 전체는 `AnthropicThinkingResolver.resolve(modelConfig, maxTokens, capabilities, modelName)`
 하나가 내리고, 결과 `AnthropicThinkingResolution` 이 요청에 실을 `thinking` 파라미터, 그와 함께 갈 `output_config.effort`,
-운영자에게 말할 finding 을 함께 돌려준다. 보고의 구조는 §8 에 있다.
+thinking 블록 바인딩이 요구하는 베타 헤더, 운영자에게 말할 finding 을 함께 돌려준다. 보고의 구조는 §8 에 있다.
 
 ---
 
@@ -147,32 +147,45 @@ fail-open 값이다.
 400 을 받을 수 없고, thinking 을 요청하지 않는 요청에 대해 표에 물으면 아무도 필요 없는 질문에 대한 보고가 생긴다 — `AUTO`
 에서 `NONE` 을 설정한 호출자도 이미 원하는 것을 말했다.
 
-마지막 열은 2026-11-10 에 붙었다. 행이 `supportsThinkingBlockBinding` 을 말하고(내장 표에서는 `claude-sonnet-5-5` ·
+마지막 열은 thinking 블록 바인딩이다. 행이 `supportsThinkingBlockBinding` 을 말하고(내장 표에서는 `claude-sonnet-5-5` ·
 `claude-opus-5-5` · `claude-haiku-5-5` 세 exact 행), 방언이 `ADAPTIVE` 이고, `replayThinkingBlocks` 가 켜져 있으면
 `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` 과 베타 헤더 `thinking-binding-controls-2026-08-01` 이
-실린다. 파라미터가 없던 요청에는 서버 기본값인 `{"type":"adaptive"}` 를 바인딩의 **운반체**로만 싣는다 — `display` 도
-effort 도 없고, 그 모델들에서 생략이 뜻하던 것과 같으므로 바뀌는 것은 바인딩뿐이다. 운반체는 thinking 을 요청한 것으로
-세지 않으므로(`requestsThinking() == false`) `OFF` 아래 effort · display 보고는 그대로 나간다(§8.1). 근거와 실측은
-[`anthropic-default-model-sonnet-5-5.md`](anthropic-default-model-sonnet-5-5.md) §4.5 · §6.3 이다.
+실린다. `block_binding` 필드를 어느 값으로든 실으면 계정 생성 시점과 무관하게 그 요청이 검사에 들어가므로, 동작은 모든
+계정에서 같다. 파라미터가 없던 요청에는 서버 기본값인 `{"type":"adaptive"}` 를 thinking 블록 바인딩의 **운반체**로만
+싣는다 — `display` 도 effort 도 없고, 그 모델들에서 생략이 뜻하던 것과 같으므로 바뀌는 것은 `block_binding` 필드뿐이다. 운반체는
+thinking 을 요청한 것으로 세지 않으므로(`requestsThinking() == false`) `OFF` 아래 effort · display 보고는 그대로 나간다
+(§8.1). thinking 블록 바인딩이 왜 필요한가와 그 실측은 [`reasoning-traces.md`](reasoning-traces.md) §7, 기각한 대안은
+§9 에 있다.
 
-| 모드 | 방언 | 요청 | 보고 | 바인딩 행(replay 켜짐) |
+| 모드 | 방언 | 요청 | 보고 | thinking 블록 바인딩 행(replay 켜짐) |
 |---|---|---|---|---|
-| `OFF` | 무엇이든 | 파라미터 없음 | 방언에 대해서는 없음. 설정된 effort · display 가 닿지 않으면 알린다(§8.3) | `ADAPTIVE` 행이면 운반체 `{"type":"adaptive","block_binding":…}` |
-| (`OFF` 아님), effort `NONE` | 무엇이든 | 파라미터 없음(§4.6) | 없음 | `ADAPTIVE` 행이면 운반체 |
+| `OFF` | 무엇이든 | 파라미터 없음 | 방언에 대해서는 없음. 설정된 effort · display 가 닿지 않으면 알린다(§8.3) | `ADAPTIVE` 행이면 운반체 `{"type":"adaptive","block_binding":…}`. 다른 방언 행이면 싣지 않고 한 번 보고 |
+| (`OFF` 아님), effort `NONE` | 무엇이든 | 파라미터 없음(§4.6) | 없음 | `ADAPTIVE` 행이면 운반체. 다른 방언 행이면 싣지 않고 한 번 보고 |
 | `EXTENDED` | `BUDGETED` | `{"type":"enabled","budget_tokens":N}` | 없음 | 싣지 않는다 — 선언된 행이면 한 번 보고 |
 | `ADAPTIVE` | `ADAPTIVE` | `{"type":"adaptive"}` + `output_config.effort` | 없음 | 같은 객체에 `block_binding` |
 | `EXTENDED` | `ADAPTIVE` | `{"type":"adaptive"}`, effort 는 의도에서 | 번역 보고 | 같은 객체에 `block_binding` |
 | `ADAPTIVE` | `BUDGETED` | `{"type":"enabled"}`, 예산은 의도에서 | 번역 보고 | 싣지 않는다 — 선언된 행이면 한 번 보고 |
-| `EXTENDED` · `ADAPTIVE` | `UNKNOWN` | 명명된 모드 그대로 | 없음 | 해당 없음 |
-| `EXTENDED` | `EITHER` | `{"type":"enabled","budget_tokens":N}` — 따르고 번역하지 않는다 | 없음 | 해당 없음 |
-| `ADAPTIVE` | `EITHER` | `{"type":"adaptive"}` + `output_config.effort` — 따른다 | 없음 | 해당 없음 |
-| `AUTO` | `BUDGETED` · `ADAPTIVE` | 모델의 방언 | 없음 — `AUTO` 가 요청한 것이다 | `ADAPTIVE` 이면 같은 객체에 `block_binding` |
-| `AUTO` | `EITHER` | `{"type":"adaptive"}` + `output_config.effort` | 없음 — `AUTO` 가 표에 물었고 표가 답했다 | 해당 없음 |
-| `AUTO` | `UNKNOWN` | 파라미터 없음, `OFF` 와 같음 | 보고 — 표에 물었고 표가 답하지 못했다 | 해당 없음 |
+| `EXTENDED` · `ADAPTIVE` | `UNKNOWN` | 명명된 모드 그대로 | 없음 | 내장 행에는 없음 — 선언된 행이면 싣지 않고 한 번 보고 |
+| `EXTENDED` | `EITHER` | `{"type":"enabled","budget_tokens":N}` — 따르고 번역하지 않는다 | 없음 | 내장 행에는 없음 — 선언된 행이면 싣지 않고 한 번 보고 |
+| `ADAPTIVE` | `EITHER` | `{"type":"adaptive"}` + `output_config.effort` — 따른다 | 없음 | 내장 행에는 없음 — 선언된 행이면 싣지 않고 한 번 보고 |
+| `AUTO` | `BUDGETED` · `ADAPTIVE` | 모델의 방언 | 없음 — `AUTO` 가 요청한 것이다 | `ADAPTIVE` 이면 같은 객체에 `block_binding`. `BUDGETED` 선언 행이면 싣지 않고 한 번 보고 |
+| `AUTO` | `EITHER` | `{"type":"adaptive"}` + `output_config.effort` | 없음 — `AUTO` 가 표에 물었고 표가 답했다 | 내장 행에는 없음 — 선언된 행이면 싣지 않고 한 번 보고 |
+| `AUTO` | `UNKNOWN` | 파라미터 없음, `OFF` 와 같음 | 보고 — 표에 물었고 표가 답하지 못했다 | 내장 행에는 없음 — 선언된 행이면 싣지 않고 한 번 보고 |
+
+**thinking 블록 바인딩은 `ADAPTIVE` 행에만 실린다.** 바인딩을 말하는 행의 방언이 `ADAPTIVE` 가 아니면(선언으로만 생긴다)
+어떤 모드에서도 thinking 블록 바인딩 — 운반체 포함 — 을 싣지 않고, 그 사실을 언제나 한 번 알린다
+(`thinkingBlockBindingWithoutAdaptive`, §8.4). 벤더가 `block_binding` 을 adaptive 모양에서만 유효하다고 적기 때문이다. 같은
+이유로 thinking 블록 바인딩은 budgeted 파라미터에 얹히지 않는다.
+
+**베타 헤더는 해석 결과가 운반한다.** `AnthropicThinkingResolution.betaHeader()` 가 헤더를 정하고, 요청 빌더는 thinking 에
+대해 스스로 정하는 것 없이 완성된 요청에 그 값을 붙인다(`withBetaHeader`). 요청에 이미 `anthropic-beta` 값이 있으면 쉼표로
+결합한다 — 한 요청에 여러 베타를 싣는 API 형식이다. 스트리밍 경로는 완성된 요청을 `toBuilder()` 로 다시 만들므로 헤더가
+유지된다.
 
 `output_config.effort` 는 adaptive 모양에만 붙고 호출이 rung 을 말했을 때만 붙는다. 이 가드는 측정상 필요하다 —
-`thinking` 파라미터 없이 보낸 `output_config.effort` 는 `claude-haiku-4-5` · `claude-sonnet-4-5` 에서 400 이다(2026-09-10
-실측). 가드는 요청 빌더가 아니라 해석 결과 안에 있다. 어떤 모양을 만들었는지 아는 것이 해석이기 때문이다.
+`thinking` 파라미터 없이 보낸 `output_config.effort` 는 `claude-haiku-4-5` · `claude-sonnet-4-5` 에서 400 이다. 두 모델에
+`thinking` 없이 `output_config.effort` 만 실어 보내 확인했다. 가드는 요청 빌더가 아니라 해석 결과 안에 있다. 어떤 모양을
+만들었는지 아는 것이 해석이기 때문이다.
 
 ### 4.2 모순하면 번역하고 보고한다 — 거절도, 생략도 아니다
 
@@ -236,11 +249,12 @@ effort 도 없고, 그 모델들에서 생략이 뜻하던 것과 같으므로 �
 thinking 이 켜지고 그만큼 과금된다.
 
 `OFF` 는 **요청 파라미터만** 끈다. "모델이 생각하지 않는다" 는 뜻이 아니다 — 기본으로 thinking 이 켜진 모델은 생각하고, 그
-블록의 캡처는 모드와 무관하게 일어난다([`reasoning-traces.md`](reasoning-traces.md)). 2026-11-10 부터 클라이언트 기본 모델
-`claude-sonnet-5-5` 가 그런 모델이다(effort `high` 로 adaptive thinking 이 기본으로 켜진다). 그 모델에서 덜 생각하게 하는
-손잡이는 `OFF` 가 아니라 `auto`/`adaptive` + `reasoningEffort: low` 이고, `OFF` 가 정말로 끄게 할 것인가(`between_tools`,
-Haiku 5.5 의 `disabled`)는 [`L-31`](../../backlog/llm-config-surface-open-items.md) 이다. 바인딩 행에서 `OFF` 가 싣는
-운반체는 §4.1 의 마지막 열이다.
+블록의 캡처는 모드와 무관하게 일어난다([`reasoning-traces.md`](reasoning-traces.md)). 클라이언트 기본 모델
+`claude-sonnet-5-5`([`model-name-resolution.md`](model-name-resolution.md))가 그런 모델이다(effort `high` 로 adaptive
+thinking 이 기본으로 켜진다). 그 모델에서 덜 생각하게 하는 손잡이는 `OFF` 가 아니라 `auto`/`adaptive` +
+`reasoningEffort: low` 이고, `OFF` 가 정말로 끄게 할 것인가(`between_tools`, Haiku 5.5 의 `disabled`)는
+[`L-31`](../../backlog/llm-config-surface-open-items.md) 이다 — 지금 그렇게 하지 않는 이유는 §9 에 있다. thinking 블록
+바인딩 행에서 `OFF` 가 싣는 운반체는 §4.1 의 마지막 열이다.
 
 ### 4.6 `NONE` 은 파라미터를 생략한다
 
@@ -307,8 +321,7 @@ effort 를 읽는 자리는 둘이다 — 요청이 thinking 을 실을지 정�
 | effort 없음 | 싣지 않는다 |
 
 사다리에서 사다리로의 매핑이다. 실제 손실은 하나 — Anthropic 의 사다리가 `low` 에서 시작하므로 `MINIMAL` 과 `LOW` 가 겹친다.
-벤더 범위의 윗단(`max`, 그리고 API 의 `xhigh`)은 두 가지 독립된 이유로 닿지 않는다. 중립 사다리에 `HIGH` 위가 없고, 쓰는 SDK
-버전의 `OutputConfig.Effort` 에 `xhigh` 가 없다.
+벤더 범위의 윗단(`xhigh` · `max`)은 닿지 않는다 — 중립 사다리에 `HIGH` 위가 없다.
 
 ### 5.4 `thinkingBudgetTokens` — `EXTENDED` 전용 명시 예산
 
@@ -334,10 +347,16 @@ signature 에 모델을 싣지 않는 것은 조건이 설정 쌍의 성질이�
 
 `BUDGETED` 행에서 `AUTO` 는 `EXTENDED` 와 같은 분기를 탄다. effort 가 없으면 요청 예산은 중간 rung 4096 이고, 보내는 예산은
 `min(4096, max_tokens − 1)` 이다. `max_tokens` 는 호출의 `LlmModel` 값이 먼저이고 없으면 `AnthropicConfig.getMaxTokens()`
-— 기본 16000(2026-11-10 까지 4096) — 다. thinking 토큰이 `max_tokens` 에 포함되므로 4096 대 4096 이면 `budget_tokens: 4095`
-가 나가고 답에 1토큰이 남는다. 기본값이 16000 이 된 뒤로 이 모양은 에이전트 정의가 `model.maxTokens` 를 4096 이하로 적었을
-때만 생긴다. clamp 는 `REQUIRES_THINKING` finding `thinkingBudgetClamped=4096->4095` 로 기록되고, 클라이언트 인스턴스당 한 번
-`maxTokens` 를 올리라는 WARN 으로 나간다. `MINIMAL`(1024)과 `LOW`(2048)는 4096 아래라 clamp 도 경고도 없다.
+— 기본 16000 — 다. thinking 토큰이 `max_tokens` 에 포함되므로 4096 대 4096 이면 `budget_tokens: 4095` 가 나가고 답에
+1토큰이 남는다. 기본값 16000 에서 이 모양은 에이전트 정의가 `model.maxTokens` 를 4096 이하로 적었을 때만 생긴다. clamp 는
+`REQUIRES_THINKING` finding `thinkingBudgetClamped=4096->4095` 로 기록되고, 클라이언트 인스턴스당 한 번 `maxTokens` 를
+올리라는 WARN 으로 나간다. `MINIMAL`(1024)과 `LOW`(2048)는 4096 아래라 clamp 도 경고도 없다.
+
+`AnthropicConfig` 의 기본 `maxTokens` 가 16000 인 이유는 thinking 토큰이 `max_tokens` 에 포함되기 때문이다. 클라이언트
+기본 모델은 `thinkingMode: off` 에서도 effort `high` 로 adaptive thinking 을 하므로(§4.5), 작은 상한은 thinking 이 다 쓰고
+답 없이 `max_tokens` 로 끝나는 턴을 만든다. `max_tokens` 는 상한이지 과금이 아니므로 크게 잡는 비용은 없다. 16000 은 벤더
+가이드의 예시 값이고 budget ladder 의 `HIGH` rung 과 같다 — 그래서 `maxTokens` 를 적지 않은 에이전트는 `high` 에서만
+clamp 된다(§6.3).
 
 ### 6.2 `AUTO` 예산 정책 — 1토큰 답도 그대로 둔다
 
@@ -350,22 +369,20 @@ signature 에 모델을 싣지 않는 것은 조건이 설정 쌍의 성질이�
 3. **쓸 만한 답 여유는 측정된 적 없는 수다.** 어떤 비율·하한도 ladder 의 가운데 rung 처럼 임의로 골라진다
 4. **경고가 처방을 말한다.** "Raise maxTokens" 와 듣는 두 번째 처방 — 사다리가 고른 예산이면 그 `maxTokens` 아래에 드는
    effort 단(`low` · `minimal`), 설정된 `thinkingBudgetTokens` 면 그 값을 내리기 — 를 함께 댄다. 클라이언트 인스턴스당 첫
-   clamp 에서 한 번이다([`L-15`](../../backlog/llm-config-surface-open-items.md), 2026-10-05 닫힘). 이 이유는 clamp 된 요청에만
-   해당한다(§6.4)
+   clamp 에서 한 번이다. 이 이유는 clamp 된 요청에만 해당한다(§6.4)
 5. **운영자가 켜지 않으면 닿지 않는다.** 기본 모드는 `OFF` 다(§4.5)
 
 ### 6.3 누가 닿는가 — 개수가 아니라 모양
 
-`max_tokens` 는 에이전트 정의의 `model.maxTokens` 가 먼저이고, `AnthropicConfig` 기본 16000(2026-11-10 까지 4096)은 그것이
-없을 때만 쓴다. 어느 설정 표면도 LLM `maxTokens` 를 바인딩하지 않는다. 그래서 영향받는 배포는 모양으로 말한다 —
+`max_tokens` 는 에이전트 정의의 `model.maxTokens` 가 먼저이고, `AnthropicConfig` 기본 16000 은 그것이 없을 때만 쓴다.
+어느 설정 표면도 LLM `maxTokens` 를 바인딩하지 않는다. 그래서 영향받는 배포는 모양으로 말한다 —
 **`maxTokens` 가 요청 예산(effort 없음 4096, `high` 16000) 이하인 에이전트.** 기본값 16000 은 `high` 의 16000 과 같으므로
 `maxTokens` 를 적지 않은 에이전트는 `high` 에서만 clamp 된다.
 
 - CLI 번들 에이전트 정의는 모든 rung 보다 큰 `maxTokens` 를 적으므로 해당하지 않는다
 - 에이전트 정의를 싣지 않는 스타터 앱은 `maxTokens` 를 적지 않으면 `high` 에서만 해당한다
 - 모델을 적지 않은 anthropic 배포는 클라이언트 기본 모델 `claude-sonnet-5-5`([`model-name-resolution.md`](model-name-resolution.md))로
-  나가고, 그 이름은 `ADAPTIVE` exact 행으로 해석되므로 이 모양에 들지 않는다(adaptive 방언에는 예산이 없다). 2026-11-10 까지의
-  기본 `claude-sonnet-4-5` 는 `BUDGETED` 행이라 이 모양에 들었다
+  나가고, 그 이름은 `ADAPTIVE` exact 행으로 해석되므로 이 모양에 들지 않는다(adaptive 방언에는 예산이 없다)
 - `max_tokens ≤ 1024` 면 예산이 들어가지 않아 파라미터를 생략하고 `thinkingBudgetImpossible` 로 보고한다
 
 ### 6.4 clamp 경고의 범위 — clamp 만
@@ -394,7 +411,7 @@ signature 에 모델을 싣지 않는 것은 조건이 설정 쌍의 성질이�
 | 같음 | 8000 | 7999 | 1 | `thinkingBudgetClamped=8000->7999` |
 
 "남는 토큰" 은 **명목값**이다. 벤더 문서상 budget 은 strict cap 이 아니라 target 이고 모델은 예산 전에 추론을 멈출 수 있으며,
-`max_tokens` 만이 전체 출력의 상한이다(2026-09-10 확인). 벤더는 답 여유나 비율을 공개하지 않는다.
+`max_tokens` 만이 전체 출력의 상한이다(벤더 문서 기준). 벤더는 답 여유나 비율을 공개하지 않는다.
 
 **경고를 넓히지 않는 이유.**
 
@@ -428,17 +445,14 @@ signature 에 모델을 싣지 않는 것은 조건이 설정 쌍의 성질이�
 - `AUTO` 가 명시 예산을 받게 된다(§11) — 운영자가 경고가 말하는 그 숫자를 쓰게 되므로 모양이 바뀐다
 - `AnthropicConfig` 의 기본 `maxTokens` 가 바뀐다 — §6.3 의 모집단이 움직인다
 
-경고에 두 번째 처방을 넣는 것은 조건이 아니다 — 경고가 말하는 것을 바꿀 뿐 `AUTO` 가 하는 일을 바꾸지 않는다(L-15).
+경고가 말하는 처방을 바꾸는 것은 조건이 아니다 — `AUTO` 가 하는 일을 바꾸지 않는다.
 
 clamp 경고의 범위(§6.4)는 다음 중 하나가 일어나면 다시 본다.
 
 - 답 여유가 측정되거나 벤더가 공개한다
 - interleaved thinking 을 보낸다 — 예산이 `max_tokens` 를 넘을 수 있어 clamp 와 이 범위가 함께 바뀐다
-- clamp 의 목표가 `max_tokens − 1` 이 아니게 된다 — "정확히 1토큰" 과 L-15 의 전제가 함께 사라진다
-- 잘림 신호가 놓치는 짜임의 증거가 나온다. 알려진 누락은 이미 백로그에 있다 —
-  [`L-25`](../../backlog/llm-config-surface-open-items.md)(백그라운드 포크의 잘린 답이 부모에게 완결처럼 보인다),
-  [`L-26`](../../backlog/llm-config-surface-open-items.md)(잘린 최종 답을 돌려준 슬래시 스킬을 실행한 턴이 `COMPLETED`).
-  둘 다 2026-10-05 에 고쳐졌다 — 그 턴은 이제 `TRUNCATED` 로 끝난다
+- clamp 의 목표가 `max_tokens − 1` 이 아니게 된다 — "정확히 1토큰" 과 경고 문구의 전제가 함께 사라진다
+- 잘림 신호가 놓치는 짜임의 증거가 나온다
 
 잘림을 보고하는 방식이 바뀌는 것은 조건이 아니다.
 
@@ -452,11 +466,13 @@ clamp 경고의 범위(§6.4)는 다음 중 하나가 일어나면 다시 본다
 읽을 수 있는 thinking 텍스트는 받지 못한다. 그래서 사람이 숙고를 보려면 전송만으로는 부족하고 요청 쪽이 `display` 를 물어야
 한다([`streaming.md`](streaming.md) 가 요청과 전송을 함께 두는 결정을 가진다).
 
-`AnthropicConfig.thinkingDisplay` 가 있으면 리졸버가 adaptive 모양에 `display` 를 싣는다. SDK 의 `ThinkingConfigAdaptive` 는
-`type` 외의 필드를 모델링하지 않으므로 SDK 자신의 탈출구 `putAdditionalProperty` 로 쓴다 — 이 저장소가 모델링되지 않은 요청
-필드를 쓰는 방식이고, SDK 가 필드를 얻으면 한 줄이 바뀐다.
+`AnthropicConfig.thinkingDisplay` 가 있으면 리졸버가 adaptive 모양에 `display` 를 싣는다. 리졸버는 `display` 를 SDK 의
+탈출구 `putAdditionalProperty` 로 쓴다. SDK 3.8.0 의 `ThinkingConfigAdaptive` 는 `display` 를 모델링하므로 타입 있는
+setter 로 옮길 수 있다 — 와이어는 같다.
 
-| 측정(2026-09-10) | 결과 |
+adaptive `thinking` 에 `display` 값을 바꿔 보내 허용 집합을 쟀다.
+
+| 측정 | 결과 |
 |---|---|
 | adaptive `thinking` 에 `display` 값을 바꿔 가며 보냄(음성 대조군 포함) | `summarized` · `omitted` 만 200, 나머지는 같은 검증 오류로 400 — 필드는 무시되지 않고 검증되며 허용 집합은 정확히 `{summarized, omitted}` |
 | `display: summarized` + 숙고할 만한 프롬프트 | thinking 텍스트가 실제로 온다. 쉬운 프롬프트는 adaptive 가 생각하지 않기로 해 빈 블록일 수 있다 |
@@ -503,12 +519,20 @@ Anthropic thinking 경로의 경고는 **실제로 보내는 요청만** 설명�
 > **무언가를 알아챈 단계는 finding 을 기록한다. 완성된 요청이 어느 finding 을 방출할지 정한다.** 일반화하면 — 같은 해석의
 > 뒤 단계가 finding 이 설명하는 대상을 바꾸거나 버릴 수 있으면 finding 을 모아 두고, 결과를 아는 해석 바깥에서 보고한다.
 
-finding 은 둘 중 하나의 scope 를 가지고, scope 는 기록의 일부다.
+finding 은 divergence 보고 한 건의 원인 레코드다 — 보고 장치(보고 집합 · 반복 카운터)는
+[`request-parameters.md`](request-parameters.md) §5 가 정본이고, 이 절은 Anthropic thinking 경로에서 그 장치에 무엇을 언제
+넘기는지를 정한다. finding 은 셋 중 하나의 scope 를 가지고, scope 는 기록의 일부다.
 
 | scope | 뜻 | 방출 조건 |
 |---|---|---|
-| `REQUIRES_THINKING` | 요청이 설정과 다르다 | 완성된 요청이 `thinking` 파라미터를 싣는다 |
-| `EXPLAINS_ABSENCE` | thinking 설정이 아무 데도 닿지 않는다 | 싣지 않는다 |
+| `REQUIRES_THINKING` | 요청이 설정과 다르다 | 완성된 요청이 thinking 을 **청한다**(`requestsThinking()`) |
+| `EXPLAINS_ABSENCE` | thinking 설정이 아무 데도 닿지 않는다 | 청하지 않는다 — thinking 블록 바인딩 운반체만 실린 요청 포함 |
+| `UNCONDITIONAL` | thinking 모양이 아니라 모델 행에 대한 진술 | 언제나 |
+
+방출 기준은 파라미터의 존재가 아니라 `requestsThinking()` 이다. thinking 블록 바인딩 행에서는 thinking 을 청하지 않는 요청도
+운반체 `{"type":"adaptive","block_binding":…}` 를 싣는다(§4.1). 기준이 파라미터 존재였다면 운반체가 `OFF` 아래의
+`EXPLAINS_ABSENCE` finding — 운영자가 설정한 effort · display 가 닿지 않는다는 보고 — 를 침묵시킨다. 그래서 두 질문을
+가른다. `requestsThinking() ⇒ parameter().isPresent()` 는 성립하지만 역은 성립하지 않는다.
 
 `AnthropicThinkingResolution.findingsToReport()` 가 이 필터를 적용하고, **필터되지 않은 목록을 돌려주는 접근자는 없다.** 그래서
 호출 지점에서 필터를 잊을 수 없다.
@@ -532,14 +556,16 @@ R-WHEN 은 규율이 아니라 구조로 강제한다.
 - `AnthropicThinkingResolver` 는 package-private 이고, 필드는 생성 시 받은 `AnthropicConfig` 하나다. **로거가 없고**, 클라이언트의
   private `reportDivergence` 에 닿지 못한다. finding 이 운영자에게 가는 길은 `findingsToReport()` 하나뿐이다
 - 상태가 설정뿐이라 스레드 안전하고, 클라이언트가 수명 동안 하나를 들고 요청마다 한 번 부른다
-- `AnthropicThinkingResolution` 은 불변이다 — `parameter()`, `outputConfigEffort()`(adaptive 모양이고 rung 이 있을 때만),
-  `findingsToReport()`
-- `AnthropicLlmClient.buildRequest` 가 결과의 파라미터와 effort 를 요청에 싣고, 살아남은 finding 을 `reportDivergence` 로
-  넘긴다
+- `AnthropicThinkingResolution` 은 불변이다 — `parameter()`(운반체 포함), `requestsThinking()`, `outputConfigEffort()`
+  (adaptive 모양이고 rung 이 있을 때만), `betaHeader()`(thinking 블록 바인딩이 실릴 때만), `findingsToReport()`. 불변식은
+  `requestsThinking() ⇒ parameter().isPresent()` 이고 역은 성립하지 않는다(§8.1)
+- `AnthropicLlmClient.buildRequest` 가 결과의 파라미터와 effort 를 요청에 싣고, 완성된 요청에 베타 헤더를 붙이고(§4.1),
+  살아남은 finding 을 `reportDivergence` 로 넘긴다
 
-클라이언트의 보고 중 thinking 파라미터를 설명하는 것도 같은 규칙을 따른다. 재전송을 끈 채 thinking 을 요청했을 때의 경고
-(`replayOffWhileThinking@<방언>`, 뜻은 [`reasoning-traces.md`](reasoning-traces.md))는 리졸버 밖에서 **완성된** 파라미터와 그
-방언을 보고 판단한다. 번역된 요청은 설정 모드와 방언이 다를 수 있기 때문이다.
+클라이언트의 보고 중 thinking 요청을 설명하는 것도 같은 규칙을 따른다. 재전송을 끈 채 thinking 을 청했을 때의 경고
+(`replayOffWhileThinking`, 뜻은 [`reasoning-traces.md`](reasoning-traces.md))는 리졸버 밖에서 **해석 결과**의
+`requestsThinking()` 을 보고 판단한다 — 운반체는 thinking 을 청하지 않으며, replay 가 꺼져 있으면 운반체는 만들어지지도
+않는다.
 
 `AnthropicDivergenceReporter` 는 발견 코드를 협력자에 두면서 보고를 클라이언트의 로거와 보고 집합에 남기려고 있는 인터페이스다.
 메시지 변환기와 스트리밍 매퍼에는 전달되지만 리졸버에는 전달되지 않는다. 남는 위험은 누군가 리졸버에 로거를 더하는 것이고,
@@ -592,10 +618,12 @@ signature 는 중복 제거 키이며 로그 줄에는 나오지 않는다. 목�
 | `thinkingBudgetImpossible=<maxTokens>` | `EXPLAINS_ABSENCE` | budgeted 분기에서 `max_tokens ≤ 1024` |
 | `reasoningEffortWithThinkingOff=<effort>` | `EXPLAINS_ABSENCE` | `OFF` + `NONE` 이 아닌 effort |
 | `thinkingDisplayWithThinkingOff=<display>` | `EXPLAINS_ABSENCE` | `OFF` + `thinkingDisplay` |
+| `thinkingBlockBindingWithoutAdaptive@<모델>` | `UNCONDITIONAL` | 행이 thinking 블록 바인딩을 말하는데 방언이 `ADAPTIVE` 가 아니다(replay 켜짐) — 어느 모드든(§4.1) |
 
-분류가 형식이 아닌 이유는 두 행이 보여 준다. `thinkingDisplayOnBudgetedDialect` 는 합법 예산을 찾기 **전에** 기록되므로, 예산이
+분류가 형식이 아닌 이유는 세 행이 보여 준다. `thinkingDisplayOnBudgetedDialect` 는 합법 예산을 찾기 **전에** 기록되므로, 예산이
 없어 파라미터가 버려지면 함께 버려져야 한다. `thinkingDialectUnknown` 은 thinking 이 전혀 없는 요청에 대해 말하는 유일한
-것이므로 번역 보고와 같은 scope 에 두면 완전히 침묵한다.
+것이므로 번역 보고와 같은 scope 에 두면 완전히 침묵한다. `thinkingBlockBindingWithoutAdaptive` 는 요청이 어떻게 나갔든 참인
+행의 진술이므로, 두 scope 중 어느 쪽에 두어도 절반의 요청에서 침묵한다.
 
 **적용 사례 — 나중에 버려지는 요청.** `thinkingMode: adaptive` + `BUDGETED` 모델 + `maxTokens ≤ 1024` 에서 번역,
 display-on-budgeted, budget-overrides-effort 는 모두 `REQUIRES_THINKING` 이라 버려지고, `thinkingBudgetImpossible` 한 줄만 나간다.
@@ -617,10 +645,10 @@ display-on-budgeted, budget-overrides-effort 는 모두 `REQUIRES_THINKING` 이�
 | 두 방언을 받는 모델을 표에서 빼고 주석으로만 기록 | 그 모델들이 `UNKNOWN` 으로 해석되어 `UNKNOWN` 이 "측정상 둘 다 받음" 과 "미측정" 을 계속 함께 뜻한다. `AUTO` 는 모든 모양을 받는 모델에서 빈손이 되고, `extended` 배포가 듣는 것은 SDK 의 호출마다 stderr 한 줄뿐이다 |
 | 두 방언을 받는 모델에 `ADAPTIVE` 행, 새 상수 없음 | 가장 작은 변경이고 두 번 틀린다. 운영자가 정확한 토큰 예산과 함께 명시한, 동작하는 `extended` 요청을 벤더 **선호**를 근거로 번역한다 — 번역의 정당화는 "그대로 보내면 확정적 400" 인데 여기서는 거짓이다. 그리고 번역 보고가 "다른 모양을 400 으로 거절한다" 고, 그 모양을 받는다고 측정된 모델에 대해 말하게 된다 — 보내는 요청이 아닌 요청을 설명하는 경고다 |
 | 선호를 담은 상수(`ADAPTIVE_PREFERRED` · `BUDGETED_PREFERRED`) | 어떤 프로브도 측정하지 않은 `AUTO` 정책을 행에 넣고, 선호가 다른 두 방언 모델마다 상수가 늘어난다. 사실은 레지스트리에, 정책은 리졸버의 한 분기에 두어 각자 인용할 수 있게 한다(§4.4) |
-| 집합 값 `thinkingDialect()`(`Set<ThinkingDialect>`, `acceptedReasoningEfforts` 선례) | 검토했으나 당시 범위 사유로 채택하지 않았다 — 설계상 판단은 기록되지 않았다. 채택한 네 상수 enum 의 이유는 §3.2(`UNKNOWN` 이 하던 두 일의 분해)와 §4.4(선호 정책을 enum 밖에)에 있다. 선호가 반대인 모델이 나오면 선택지 중 하나로 다시 오른다(L-10) |
+| 집합 값 `thinkingDialect()`(`Set<ThinkingDialect>`, `acceptedReasoningEfforts` 선례) | 채택한 네 상수 enum 의 이유가 그대로 이 대안의 기각 이유다 — `UNKNOWN` 이 하던 두 일의 분해(§3.2)는 집합이 아니라 별도 상수를 요구하고, `AUTO` 의 선호 정책은 enum 밖에 둔다(§4.4). 선호가 반대인 모델이 나오면 선택지 중 하나로 다시 오른다(L-10) |
 | 보고 계약을 클라이언트 안의 로컬 finding 목록으로, 새 클래스 없이 | 크기는 절반이고 결함도 고친다. 그러나 계약이 규율로 남는다 — 이후 작성자가 해석 안에서 private `reportDivergence` 를 다시 부를 수 있고 리뷰 외에는 막을 것이 없다. 로거 없는 클래스 뒤로 해석을 옮기면 "하지 않기로 문서화됨" 이 "할 수 없음" 이 된다 |
 | 완성된 요청에서 보고를 다시 계산, 버퍼 없음 | 번역이 일어났는지 알려면 방언 결정을 두 번째 자리에서 다시 도출해야 한다 — 해석표의 구현이 둘이 되고 첫 어긋남은 보이지 않는다. 버퍼는 결정을 하나로 두고 방출만 옮긴다 |
-| 가변 `List<Finding>` 을 out-parameter 로 내려 보냄 | 같은 것을 강제하지만 해석의 답이 둘(하나는 변경으로)이 되고, `parameter().isPresent()` 필터를 둘 한 자리가 없어진다 |
+| 가변 `List<Finding>` 을 out-parameter 로 내려 보냄 | 같은 것을 강제하지만 해석의 답이 둘(하나는 변경으로)이 되고, scope 필터를 둘 한 자리가 없어진다 |
 | `thinkingDisplay` + `reasoningEffort: none` 을 보고 | R-WHAT 의 두 조건을 모두 통과하지 못한다. 보고하면 반대 방향의 조언이 된다 — `OFF` 아래 effort 보고가 `NONE` 을 제외하는 것과 같은 이유다 |
 | `EITHER` 모델에서 `extended` 가 deprecated 모양이라고 보고 | 비활성도 재구성도 없고, SDK 가 이미 벤더 자신의 문구를 매 호출 출력한다. 다른 방식으로 중복 제거되는 의역은 한 주제에 두 목소리다 |
 | `OFF` 아래 `reasoningEffort` 를 기동 시 거절 | `OFF` 가 기본값이고 처방이 두 번째 키다. 합리적인 설정의 기동을 실패시키고, 실행되지 않는 분기 밖의 검사가 유효한 설정을 기동 실패로 만든다는 경고와 같은 모양이다(§8.3) |
@@ -633,6 +661,12 @@ display-on-budgeted, budget-overrides-effort 는 모두 `REQUIRES_THINKING` 이�
 | `EXTENDED` / `ADAPTIVE` + `NONE` 에서 `{"type":"disabled"}` 전송 | 여러 모델이 400 으로 거절하고, 생략은 400 을 받을 수 없다. adaptive 에서만 보내고 400 으로 가르치는 것은 조용한 과소 전달을 호출자가 의도하지 않았을 수 있는 경로의 시끄러운 실패와 바꾼다(§4.6) |
 | `interleaved-thinking` beta 헤더를 보내 도구 호출 사이에서도 생각하게 함 | 배포에 보이는 변경이고 자체 모델별 매트릭스(받고 무시, 효과 없음, deprecated)가 있으며 `budget_tokens` 를 `max_tokens` 에 세는 방식을 바꾼다. 다른 무엇에도 얹을 수 없고 자기 게이트가 필요하다. 그래서 budgeted 방언 모델은 첫 도구 호출 전에만 생각하고 호출 사이에서는 생각하지 않는다 — 오는 블록은 올바르게 왕복한다 |
 | `display` 에 `OMITTED` 상수, 또는 boolean 키 | §7.2 |
+| `OFF` 를 모델별 가장 낮은 thinking 모양(`between_tools` · `disabled`)으로 보내 thinking 을 실제로 끈다 | `OFF` 의 계약은 "thinking 을 요청하지 않는다"(파라미터 없음, thinking 블록 바인딩 운반체만 예외)이고, 이것을 바꾸면 한 모델의 이행이 아니라 모든 모델의 계약 변경이다. 가장 낮은 모양이 모델마다 다르다 — `between_tools` 는 다른 모델과 effort `xhigh` · `max` 에서 400 이고 `display` · `block_binding` 을 금하며, Haiku 5.5 는 effort ≤ `high` 에서 `disabled` 를 받고, Opus 5.5 는 끌 수 없다. 그래서 매핑 하나가 아니라 모델별 능력 축(다섯 번째 방언 상태나 새 플래그)과 리졸버 분기가 필요하다. 벤더 가이드도 adaptive `low` 를 먼저 권하고, 그것은 이미 `auto`/`adaptive` + `reasoningEffort: low` 로 쓸 수 있다(§4.5, [`L-31`](../../backlog/llm-config-surface-open-items.md)) |
+| thinking 블록 바인딩 대신, compaction 경계에서 보존 tail 의 트레이스를 버린다 | compaction 만 고치고 턴 사이 시스템 프롬프트 변경은 그대로 400 이며, prefix 에 묶였다고 알려지지 않은 OpenAI 추론 항목까지 버린다. `drop_block` 은 서버가 무효가 된 블록만 정확히 버린다 |
+| thinking 블록 바인딩 대신, 바인딩 모델에서 `replayThinkingBlocks` 기본 off | 늘 안전하지만 재전송을 바로 그것이 필요한 모델에서 끄고 iteration 마다 thinking 을 다시 과금한다([`reasoning-traces.md`](reasoning-traces.md) §7.1) |
+| thinking 블록 바인딩 대신, 클라이언트가 system · tools 지문을 보관해 바뀌면 트레이스를 버린다 | 클라이언트는 대화별 상태를 갖지 않고, prefix 에는 compaction 이 바꾸는 앞의 메시지도 들어가므로 서버 검사를 다시 구현하는 일이다 |
+| thinking 블록 바인딩 대신, WARN 힌트만 | 새 계정의 기본 경로가 매 요청 400 인 채 남는다. 힌트는 플래그가 없는 이름을 위한 처방으로 남는다([`reasoning-traces.md`](reasoning-traces.md) §7.4) |
+| preserved-thinking 400 에 트레이스를 뺀 자동 재시도 | 비용이 두 배가 되고 구조 문제를 숨긴다 |
 
 ---
 
@@ -652,6 +686,7 @@ display-on-budgeted, budget-overrides-effort 는 모두 `REQUIRES_THINKING` 이�
 - **알려진 방언과 모순되는 모드를 그대로 보내지 않는다.** 확정적인 400 이다. 번역하고 보고한다
 - **`output_config.effort` 를 budgeted 모양에 붙이지 않는다.** 측정상 두 모델에서 400 이다
 - **`display` 를 budgeted 모양에 싣지 않는다.** 받는지 측정되지 않았고, 그 방언에서는 텍스트가 이미 온다
+- **thinking 블록 바인딩을 budgeted 파라미터에 싣지 않는다.** 벤더가 `block_binding` 을 adaptive 모양에서만 유효하다고 적는다(§4.1)
 - **`thinking.type: disabled` 를 보내지 않는다.** `NONE` 은 생략이다
 - **기본 `thinkingMode` 를 `OFF` 에서 옮기지 않는다.** 업그레이드만으로 과금이 켜진다
 - **clamp 경고에 하한이나 비율을 더하지 않는다** — §6.5 의 조건이 먼저다
@@ -663,10 +698,6 @@ display-on-budgeted, budget-overrides-effort 는 모두 `REQUIRES_THINKING` 이�
 
 - **선호가 budgeted 쪽인 두 방언 모델** — `EITHER` 는 선호를 싣지 않으므로 그런 모델이 나오면 적을 자리가 없다.
   [`L-10`](../../backlog/llm-config-surface-open-items.md)
-- **clamp 경고 문구** — 언제나 `only 1 tokens` 로 읽히고 듣는 처방 둘 중 하나만 말한다.
-  [`L-15`](../../backlog/llm-config-surface-open-items.md)
-- **잘림 신호가 놓치는 짜임** — clamp 경고 범위의 재검토 조건 곁에 있는 두 누락.
-  [`L-25`](../../backlog/llm-config-surface-open-items.md) · [`L-26`](../../backlog/llm-config-surface-open-items.md)
 - **`AUTO` 가 명시 예산을 받아야 하는가** — §9 에서 기각했지만 이유는 불가능이 아니라 범위와 조용함이다. 받게 되면
   `AnthropicConfig` 검증과 클라이언트 의미가 함께 바뀌고 §6.5 의 재검토 조건이 발화한다. 미등록
 - **기본 모드를 `OFF` 에서 `AUTO` 로 옮길 것인가** — 업그레이드만으로 thinking 과 과금을 켜는 동작 변경이라 별도 결정이
@@ -691,12 +722,12 @@ display-on-budgeted, budget-overrides-effort 는 모두 `REQUIRES_THINKING` 이�
 |---|---|
 | `ThinkingDialect.java` | 네 상수, 두 쌍, "행 값은 요청이 쓰지 않는다" 불변식, 효과 전용 상수를 두지 않는 이유 |
 | `AnthropicThinkingMode.java` | 네 모드, 두 400 문구 인용, `AUTO` 의 뜻과 명시 예산을 받지 않는 이유, 기본 `OFF` |
-| `AnthropicThinkingResolver.java` | 로거 없음, `OFF`·`NONE` 을 방언 전에 정하는 순서, 해석표(`resolveDialect` · `resolveAutoDialect` · `resolveNamedDialect`), `requestedEffort`, finding 기록 지점과 scope, `display` 쓰기 |
-| `AnthropicThinkingResolution.java` | `Scope` 셋(`UNCONDITIONAL` 은 2026-11-10), `requestsThinking()` 과 바인딩 운반체, 베타 헤더, `findingsToReport()` 가 유일한 접근자, 방출 뒤 중복 제거 |
+| `AnthropicThinkingResolver.java` | 로거 없음, `OFF`·`NONE` 을 방언 전에 정하는 순서, 해석표(`resolveDialect` · `resolveAutoDialect` · `resolveNamedDialect`), `requestedEffort`, finding 기록 지점과 scope, `display` 쓰기, `applyBlockBinding`(thinking 블록 바인딩 · 운반체 · 비-`ADAPTIVE` 행 보고, `block_binding` 을 `putAdditionalProperty` 로 쓰기) |
+| `AnthropicThinkingResolution.java` | `Scope` 셋, `requestsThinking()` 과 thinking 블록 바인딩 운반체, 베타 헤더, `findingsToReport()` 가 유일한 접근자, 방출 뒤 중복 제거 |
 | `AnthropicThinkingBudgets.java` | budget ladder 와 수의 출처, `requestedBudget` · `budgetFor`(clamp · 포기) · `nearestEffort` · `effortFor` |
 | `AnthropicThinkingDisplay.java` | `SUMMARIZED` 하나, 부재가 off, `OMITTED` · boolean 을 두지 않는 이유, budgeted 모양 제외 |
 | `AnthropicConfig.java` | `thinkingMode` 기본 `OFF`, `thinkingBudgetTokens` 생성 시 검증, `reasoningEffort`, `thinkingDisplay`, 기본 `maxTokens` |
-| `AnthropicLlmClient.java` | `buildRequest` — 해석 한 번, `outputConfig` 는 해석 결과로만, `findingsToReport()` → `reportDivergence`, `reportIfReplayIsOffWhileThinking` 가 완성된 파라미터를 읽는 자리, 전달 게이트에 `display` 존재를 넘기는 자리 |
+| `AnthropicLlmClient.java` | `buildRequest` — 해석 한 번, `outputConfig` 는 해석 결과로만, `findingsToReport()` → `reportDivergence`, `reportIfReplayIsOffWhileThinking` 가 `requestsThinking()` 을 읽는 자리, `withBetaHeader` — 베타 헤더 결합, 전달 게이트에 `display` 존재를 넘기는 자리 |
 | `AnthropicDivergenceReporter.java` | 변환기·매퍼용 보고 인터페이스 — 리졸버에는 전달되지 않는다 |
 | `InMemoryModelCapabilityRegistry.java` (core) | `BUDGETED` · `EITHER` 방언 행 — 근거는 `model-capabilities.md` |
 
@@ -705,12 +736,11 @@ display-on-budgeted, budget-overrides-effort 는 모두 `REQUIRES_THINKING` 이�
 ## 관련 문서
 
 - [`model-capabilities.md`](model-capabilities.md) — 방언 행과 그 실측 결론, 모델 이름을 보지 않는다는 원칙
-- [`request-parameters.md`](request-parameters.md) — effort 우선순위, thinking 과 샘플링 생략의 순서, divergence 보고 집합과 상한
-- [`reasoning-traces.md`](reasoning-traces.md) — thinking 블록 캡처·재전송과 `replayThinkingBlocks`
+- [`request-parameters.md`](request-parameters.md) — effort 우선순위, divergence 보고 집합(once / recurring)과 상한, Anthropic 샘플링 비전송
+- [`reasoning-traces.md`](reasoning-traces.md) — thinking 블록 캡처·재전송, `replayThinkingBlocks`, thinking 블록 바인딩이 필요한 이유와 드롭 보고
 - [`streaming.md`](streaming.md) — 추론 델타 채널과 설정으로 여는 전달 게이트
 - [`configuration-surface.md`](configuration-surface.md) — thinking 키의 네임스페이스·바인딩·기동 실패
 - [`openai-responses-path.md`](openai-responses-path.md) — 다른 provider 의 숙고 요청(`reasoning.summary`)
 - [`model-name-resolution.md`](model-name-resolution.md) — 클라이언트 기본 모델
-- [`anthropic-default-model-sonnet-5-5.md`](anthropic-default-model-sonnet-5-5.md) — 기본 모델을 `claude-sonnet-5-5` 로 옮긴 설계(승인본), 블록 바인딩과 그 실측
 - [`../agent-execution/truncation-and-stall.md`](../agent-execution/truncation-and-stall.md) — `max_tokens` 에서 잘린 응답의 보고
-- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — L-10 · L-15 · L-25 · L-26 · L-31
+- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — L-10 · L-31

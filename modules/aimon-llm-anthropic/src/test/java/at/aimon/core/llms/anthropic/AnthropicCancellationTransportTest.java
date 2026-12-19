@@ -43,7 +43,9 @@ import at.aimon.llm.testkit.StallingSseServer;
  * whole answer into a cancelled one.
  *
  * <p>
- * Rows 1, 2 and 4 of {@code docs/design/llm/cancellation-abort-close.md} §5 for this provider, plus the terminal-event
+ * Rows 1, 2 and 4 of the abort/close regression table for this provider (the rules are
+ * {@code docs/design/llm/cancellation.md} §4.1 and §4.4; the table is in
+ * {@code 41b08e84:docs/design/llm/cancellation-abort-close.md} §5), plus the terminal-event
  * row, which is deterministic here: this mapper emits {@code STREAM_END} at {@code message_stop} inside the loop, and
  * the SDK keeps reading to EOF after it, so a cancel landing in that window is a cancel of a transport whose answer
  * has already been announced whole.

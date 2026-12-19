@@ -2,6 +2,7 @@
 
 > Status: **IMPLEMENTED** — 두 provider 클라이언트가 `LlmModel` · 클라이언트 설정 · `ModelCapabilities` 로부터
 > 샘플링 파라미터와 reasoning effort 를 싣거나 생략하고, 설정과 다르게 나가는 요청을 divergence 보고로 알린다.
+> 강제 `tool_choice` 는 어느 클라이언트도 싣지 않고, 서브에이전트 요청은 띄운 에이전트의 값을 물려받는다(§2.4 · §2.5).
 > 남은 것은 §8.
 >
 > 적용 대상: `aimon-core` — `at.aimon.core.llm`(`LlmModel`, `ReasoningEffort`),
@@ -19,7 +20,7 @@ provider 클라이언트는 요청마다 세 입력으로 와이어 요청을 �
 실은 요청은 HTTP 400 으로 그 LLM 호출을 실패시킨다. 반대로 값을 조용히 바꿔 보낸 요청은 **성공한다** — 상태 코드도
 오류도 없이 설정과 다른 결과가 나온다. 이 문서는 두 provider 가 함께 지키는 규칙을 정한다.
 
-- 우선순위와 "값을 지어내지 않는다", 생략의 뜻 (§2)
+- 우선순위와 "값을 지어내지 않는다", 생략의 뜻, 강제 `tool_choice` 와 prefill, 서브에이전트 요청 값 (§2)
 - 샘플링 파라미터 — 무엇을 싣고 무엇을 빼는가 (§3)
 - reasoning effort — 중립 어휘, ladder 를 읽는 법, 엔드포인트 도구 규칙 (§4)
 - divergence 보고 — 무엇을, 어떤 문구로, 몇 번 말하는가 (§5)
@@ -52,11 +53,7 @@ provider 클라이언트는 요청마다 세 입력으로 와이어 요청을 �
 | `topP` · `presencePenalty` · `frequencyPenalty` | `LlmModel` → `OpenAIConfig` | `LlmModel` 만 — `AnthropicConfig` 에는 필드가 없다 |
 | `reasoningEffort` | `LlmModel` → `OpenAIConfig` | `LlmModel` → `AnthropicConfig` |
 
-**서브에이전트의 `LlmModel` 은 띄운 에이전트의 `reasoningEffort` 를 물려받는다.** 서브에이전트 정의의 `model` 은 이름 하나라
-자기 effort 를 적을 자리가 없고, `SubagentLlmDefaults.resolveModel` 이 띄운 에이전트의 값을 싣는다(`NONE` 포함, 중첩 포크도).
-적지 않았으면 비워 두므로 위 표의 다음 칸(클라이언트 설정)이 적용된다. 물려받은 값도 요청마다 **서브에이전트 자신의 모델**의
-능력으로 판정한다 — effort 파라미터가 없는 모델, 사다리에 없는 rung, Chat 도구 규칙(§4.3 · §4.4)은 생략하고 보고하며 그대로
-보내지 않는다.
+서브에이전트 요청의 `LlmModel` 이 띄운 에이전트에게서 무엇을 물려받는지는 §2.5 다.
 
 `AnthropicConfig` 도 `reasoningEffort` 를 갖고 우선순위가 같은 이유: `reasoningEffort` 는 두 provider 가 공유하는
 설정 키이고, 공유 키가 한 provider 에만 닿으면 그 키는 절반의 배포에게 거짓이 된다.
@@ -87,8 +84,8 @@ provider 클라이언트는 요청마다 세 입력으로 와이어 요청을 �
 2. **fail-open 의 양면을 지키려면 필요하다.** fail-open 은 "호출자가 요청한 것은 보류하지 않고, 요청하지 않은 것은
    지어내지 않는다" 이다([`model-capabilities.md`](model-capabilities.md)). 값을 지어내는 설정 위에 capability 게이트를
    얹으면 클라이언트는 그 계약의 절반만 지킨다.
-3. **지어낼 법한 값 `0.0` 은 측정상 가장 나쁜 값이다.** 2026-09-09 측정에서 도달 가능한 Claude 11 모델 중 6 이
-   `temperature: 0.0` 을 거절했고, 아무것도 보내지 않은 같은 요청은 11 모두 받았으며 그 결과는 11 모두가 받는 값이다.
+3. **지어낼 법한 값 `0.0` 은 측정상 가장 나쁜 값이다.** Anthropic API `2023-06-01` 에서 Claude 11 모델 중 6 이
+   `temperature: 0.0` 을 거절했고, 아무것도 보내지 않은 같은 요청은 11 모두 받았다.
 
 **대가.** temperature 를 설정하지 않은 요청은 서버 기본값(1.0)으로 샘플링된다. 다른 샘플링을 원하는 배포는 값을
 설정한다. 에이전트 정의의 `model.temperature` 로 주거나, 배포 기본값을 벤더 블록의 설정 키로 준다 — 그 키는 클라이언트
@@ -100,15 +97,55 @@ provider 클라이언트는 요청마다 세 입력으로 와이어 요청을 �
 
 - OpenAI SDK 의 `temperature(Double)` 과 `Optional` 오버로드는 `JsonField.ofNullable` 을 지나 `JsonNull` 이 되고,
   `"temperature": null` 로 직렬화된다 — 파라미터가 **존재한다**
-- Anthropic 서버는 `"temperature": null` 을 스키마 오류(`Input should be a valid number`)로 400 거절한다. 샘플링을
-  받는 모델에서도 그렇다(2026-09-09) — capability 규칙이 아니라 타입 규칙이라 모든 모델에 걸린다
 
-그래서 capability·thinking 판정은 setter 호출 **앞에서** 분기하고, nullable 한 "유효값" 을 계산해 setter 에 넘기지
+그래서 capability 판정은 setter 호출 **앞에서** 분기하고, nullable 한 "유효값" 을 계산해 setter 에 넘기지
 않는다. OpenAI 쪽은 이 판정을 `OpenAiRequestParameters.applySampling` 한 곳에 두고, 값이 받아들여졌을 때만
 `SamplingSink` 로 넘긴다.
 
 SDK 의 읽기 접근자(`getOptional`)는 필드가 없는 것(`JsonMissing`)과 `null` 로 설정된 것(`JsonNull`)을 구분하지
 못한다. 생략했는지는 raw 필드나 직렬화된 본문으로만 확인된다.
+
+### 2.4 강제 `tool_choice` 를 보내지 않고, prefill 은 막지 않는다
+
+**두 클라이언트 모두 `tool_choice` 를 싣지 않는다.** 요청 경로 어디에도 도구를 강제하는 자리가 없다 — 컴팩션, rolling
+컨텍스트, 구조화 출력, 스킬 · 서브에이전트 루프 모두 그렇다. 와이어에는 필드가 없고 서버 기본(`auto`)이 적용된다. 강제
+(`any` · `tool`)는 Claude Sonnet 5.5 · Opus 5.5 가 400 으로 거절하는 모양이므로, 보내는 자리가 생기는 것 자체가 회귀다.
+능력 행은 이 거절을 기술하지 않는다 — 보내는 클라이언트가 없는 파라미터의 거절은 요청 표면이 고를 일이 아니다. 회귀는
+요청 본문 테스트가 막는다(본문에 `tool_choice` 가 없거나 `auto` 다).
+
+**prefill 은 막지 않는다.** 마지막 메시지가 assistant 인 요청을 Anthropic 은 prefill 로 읽는다. 클라이언트는 받은 메시지를
+그대로 보낸다 — 끝의 assistant 메시지가 무엇을 위한 것인지 클라이언트는 알 수 없기 때문이다. prefill 을 거절하는 모델
+(Claude Haiku 5.5 를 비롯한 5.5 세대)에서는 서버의 400 이 다른 요청 오류처럼 서버 문구와 함께 `LlmInvalidRequestException`
+으로 드러난다. 내장 경로는 prefill 을 만들지 않는다 — 컴팩션과 rolling 컨텍스트의 요약 호출은 요청을 user 메시지로 닫는다.
+prefill 을 받는 모델이 이미 끝난 답의 prefill 에 콘텐츠 블록 없이 답하면, 예외 메시지가 stop reason 과 "요청이 assistant
+메시지로 끝났다" 를 함께 적어 거절 · 토큰 한도와 구분되게 한다.
+
+### 2.5 서브에이전트 요청 값 — 띄운 에이전트에게서 물려받고, 없으면 싣지 않는다
+
+`SubagentLlmDefaults.resolveModel` 은 이름만 override 체인으로 고르고([`model-name-resolution.md`](model-name-resolution.md)
+§3.2), 나머지 요청 값 — `temperature` · `topP` · 두 penalty · max tokens · `reasoningEffort` · `reasoningSummary` — 는
+띄운 에이전트의 `LlmModel` 에서 물려받는다(`NONE` 포함, 중첩 포크도). 거기에 없으면 **아무것도 넣지 않는다.** ReAct 경로와
+코드 behavior 경로가 같은 해석을 쓴다.
+
+- **물려받는 이유.** 서브에이전트 정의의 `model` 은 이름 하나라 값을 적을 자리가 없다. 물려받지 않으면 서브에이전트
+  요청은 부모가 덮어쓴 값 대신 배포 설정을 따른다
+- **비어 있으면 §2.1 의 다음 칸이 적용된다.** 샘플링은 배포 기본값 키(`llm.<provider>.temperature` 등)가 있으면 그것이
+  실리고, 없으면 §2.2 대로 아무것도 실리지 않는다. max tokens 도 같다 — 띄운 에이전트가 정하지 않으면 비워 두고,
+  클라이언트가 자기 설정의 `maxTokens` 를 쓴다. 클라이언트 설정의 `maxTokens` 는 어느 설정 표면에서도 정할 수 없어 CLI ·
+  스타터에서는 클라이언트의 기본값이다 — 그 값과 이유는 provider 마다 다르다(Anthropic 은
+  [`anthropic-thinking.md`](anthropic-thinking.md) §6)
+- **물려받은 값도 요청마다 서브에이전트 자신의 모델 능력으로 판정한다.** effort 파라미터가 없는 모델, ladder 밖 rung,
+  Chat 도구 규칙(§4.3 · §4.4), 샘플링 억제(§3.2)는 생략하고 보고하며 그대로 보내지 않는다
+
+**지어내지 않는 이유.** 요청의 `LlmModel` 에 실린 값은 명시값이라 배포 기본값 키를 이긴다. 지어낸 값은 운영자가 적은 배포
+기본값을 서브에이전트 요청에서만 가리고, 샘플링을 받지 않는 모델에서는 아무도 적지 않은 값에 대한 억제 WARN 을 낸다.
+capability 억제(§3.2)와 미설정 비전송(§2.2)이 함께 필요한 이유도 같은 자리에서 보인다.
+
+| | 값 없는 요청(메인 · 서브에이전트) | 명시 `temperature`/`topP` 요청 | 내장 표가 모르는 거절 모델 |
+|---|---|---|---|
+| capability 억제만 | 고친다 | 고친다 | 못 고친다 |
+| 미설정 비전송만 | 고친다 | **못 고친다** | 아무도 값을 넣지 않았을 때만 |
+| 둘 다 | 고친다 | 고친다 | 아무도 값을 넣지 않았을 때만 |
 
 ---
 
@@ -121,8 +158,7 @@ SDK 의 읽기 접근자(`getOptional`)는 필드가 없는 것(`JsonMissing`)�
 답한다.
 
 `top_k` 는 실을 필드가 없어 해당 없음이다. 어떤 코드 경로도 `top_k` 를 보낼 수 없으니 억제할 것도 보고할 것도 없다.
-다만 측정에서 `temperature` 와 `top_p` 를 거절한 여섯 Claude 모델은 `top_k` 도 거절했고 받는 다섯은 받았으므로,
-`LlmModel` 에 필드를 더하면 같은 플래그가 그대로 덮는다.
+Anthropic API `2026-10-21` 은 값과 무관하게 `top_k` 도 거절한다(§3.4).
 
 ### 3.2 capability 에 의한 생략(억제) — 와이어에서 잃는 것이 없다
 
@@ -130,12 +166,10 @@ SDK 의 읽기 접근자(`getOptional`)는 필드가 없는 것(`JsonMissing`)�
 아무도 값을 넣지 않은 요청은 특별한 분기 없이 구조적으로 조용하다 — 억제될 수 있는 값은 전부 누군가 넣은 값이기
 때문이다.
 
-이 절의 측정은 OpenAI 와, Anthropic API `2023-06-01` 의 것이다. Anthropic 의 현재 규칙은 §3.4 다. 억제가 와이어에서 잃는 것이 없는 이유는 측정에 있다(2026-09-09, 행과 모델별 결론은
-[`model-capabilities.md`](model-capabilities.md)). 샘플링을 거절하는 모델은 `temperature` 를 **값으로** 거절한다 —
-기본값 `1.0` 은 받고 다른 값은 400 이다. 생략하면 서버 기본값이 적용되고, 그것이 모델이 받는 유일한 값이다. `top_p` 는
-Anthropic 거절 모델에서 **존재로** 거절된다(`1.0` 도 400). 거절 문구 `` `temperature` is deprecated for this model. `` 는
-파라미터 전체를 금지하는 것처럼 읽히지만 `1.0` 은 받아들여진다 — 에러 메시지는 명세가 아니며, 어떤 값이 받아들여지는지는
-보내 봐야 안다.
+억제가 와이어에서 잃는 것이 없는 이유는 측정에 있다(행과 모델별 결론은 [`model-capabilities.md`](model-capabilities.md)).
+샘플링을 거절하는 모델은 `temperature` 를 **값으로** 거절한다 — 기본값 `1.0` 은 받고 다른 값은 400 이다. 생략하면 서버
+기본값이 적용되고, 그것이 모델이 받는 유일한 값이다. 거절 문구는 파라미터 전체를 금지하는 것처럼 읽히지만 `1.0` 은
+받아들여진다 — 에러 메시지는 명세가 아니다. 이 억제는 OpenAI 클라이언트만 한다. Anthropic 의 규칙은 §3.4 다.
 
 **한 비트의 과대 근사를 수용한다.** 명시적으로 `temperature: 1.0` 을 준 요청도 억제되고 보고된다 — API 는 받았을
 요청이다. "기본값만 받는다" 를 정확히 표현하려면 새 능력 모양이 필요하고, 파라미터별 플래그로 쪼개도 와이어 차이는 없다
@@ -157,9 +191,9 @@ Responses 엔드포인트에는 `presence_penalty` · `frequency_penalty` 자리
 
 ### 3.4 Anthropic — 샘플링 파라미터를 보내지 않는다
 
-Anthropic API 2026-10-21 은 `temperature` · `top_p` · `top_k` 가 실린 요청을 **모델과 값에 상관없이** 400 으로
-거절한다(`temperature: Extra inputs are not permitted`, 2026-11-01 측정 — 같은 요청이 `2023-06-01` 에서는 성공한다). SDK 3
-은 이 버전을 보내고 요청 타입에서 세 파라미터를 없앴다. 그래서 이 provider 에는 게이트가 없다.
+Anthropic API `2026-10-21` 은 `temperature` · `top_p` · `top_k` 가 실린 요청을 **모델과 값에 상관없이** 400 으로
+거절한다(`temperature: Extra inputs are not permitted`). 같은 요청이 `2023-06-01` 에서는 성공하므로 모델이 아니라 API
+버전의 규칙이다. SDK 3 은 이 버전을 보내고 요청 타입에서 세 파라미터를 없앴다. 그래서 이 provider 에는 게이트가 없다.
 
 ```text
 reportOmittedSampling
@@ -174,27 +208,6 @@ reportOmittedSampling
 - **대가를 숨기지 않는다.** 낮은 `temperature` 가 듣던 모델(예: Claude Sonnet 4.6)은 서버 기본값 `1.0` 으로
   샘플링되고, 이를 대체할 설정은 없다. 기본값만 받던 모델(Claude 4.7 이후)은 달라지는 것이 없다.
 - **두 penalty 는 "Anthropic 대응물 없음" 으로 보고한다.** Anthropic 에는 대응 파라미터가 아예 없다.
-
-### 3.5 서브에이전트 요청은 띄운 에이전트의 샘플링 값을 물려받고, 없으면 싣지 않는다
-
-`SubagentLlmDefaults.resolveModel` 은 서브에이전트 모델의 `temperature` · `topP` · 두 penalty 를 띄운 에이전트의 `LlmModel`
-에서 물려받는다. 거기에 없으면 **아무것도 넣지 않는다.** ReAct 경로와 코드 behavior 경로가 같은 해석을 쓴다.
-
-그래서 서브에이전트 요청은 메인 에이전트 요청과 같은 규칙을 탄다 — 값이 없으면 §2.2 의 "미설정은 보내지 않는다" 가
-적용되고, 배포 기본값 키(`llm.<provider>.temperature` 등)가 있으면 그것이 실린다.
-
-| | 값 없는 요청(메인 · 서브에이전트) | 명시 `temperature`/`topP` 요청 | 내장 표가 모르는 거절 모델 |
-|---|---|---|---|
-| capability 억제만 | 고친다 | 고친다 | 못 고친다 |
-| 미설정 비전송만 | 고친다 | **못 고친다** | 아무도 값을 넣지 않았을 때만 |
-| 둘 다 | 고친다 | 고친다 | 아무도 값을 넣지 않았을 때만 |
-
-2026-10-05 이전에는 이 자리가 달랐다. 띄운 에이전트에 `temperature` 가 없으면 `resolveModel` 이 `0.7` 을 **명시값으로**
-넣었고, 명시값은 배포 기본값 키를 이겼다 — 운영자가 `0.2` 를 적은 배포에서 메인 요청은 `0.2`, 서브에이전트 요청은 `0.7` 로
-나갔고, 샘플링을 받지 않는 모델에서는 아무도 적지 않은 값에 대한 억제 WARN 이 나왔다. `topP` 와 두 penalty 는 물려받지도
-않았다. 그 상수에는 근거가 적혀 있지 않았다. `max tokens` 의 `4096` 도 같은 모양이었고 2026-10-06 에 없앴다(§8).
-
-보고 문구가 "configured" 라고 말하지 않는 이유는 §5.2.
 
 ---
 
@@ -227,7 +240,8 @@ reportOmittedSampling
 `MINIMAL` 모양 특수 경우를 두 요청 빌더에 따로 두면 둘을 묶는 것이 없다.
 
 **바닥이 아니라 집합인 이유.** 바닥 하나는 경계 하나와 "그 위로 구멍이 없다" 를 함께 주장한다. `gpt-5.6-terra` 는
-`none` 을 받고 `minimal` 을 거절한다(2026-09-09, `/v1/responses`). 가운데가 빠진 ladder 에는 맞는 바닥 값이 없다.
+`/v1/responses` 에서 `none` 을 받고 `minimal` 을 거절한다([`model-capabilities.md`](model-capabilities.md) §6.1). 가운데가
+빠진 ladder 에는 맞는 바닥 값이 없다.
 
 | 바닥 | terra 에서 일어나는 일 | 판정 |
 |---|---|---|
@@ -245,7 +259,7 @@ reportOmittedSampling
 못한다.
 
 **기본 ladder 가 `NONE` 을 빼는 비대칭.** 모델이 가진 rung 을 보류하는 비용은 보고된 생략과 서버 기본값이고, 모델에 없는
-rung 을 보내는 비용은 호출을 실패시키는 400 이다. 측정된 OpenAI 모델 중 `none` 을 가진 것은 terra 뿐이다. `NONE` 부터
+rung 을 보내는 비용은 호출을 실패시키는 400 이다. 측정된 OpenAI 모델 중 `none` 을 가진 것은 `gpt-5.6-terra` · `gpt-6-sol` · `gpt-6-luna` 뿐이다. `NONE` 부터
 시작하는 모델은 자기 행으로 기술할 수 있다.
 
 **판정은 한 곳이고 두 OpenAI 엔드포인트가 함께 부른다.** `OpenAiRequestParameters.maySendEffort` 다. 어떤 rung 을
@@ -279,35 +293,27 @@ rung 은 어느 rung 보다도 아래가 아니다.
 
 Chat Completions 에서 도구가 있는 요청이고 모델 행이 `supportsToolsWithReasoning()` 을 `false` 로 적었으면, effort 를
 그 호출에서 **생략하고 보고한다.** `NONE` 을 명시해 보내지 않는다 — 측정된 모델은 Chat 에서 `reasoning_effort: none`
-자체를 400 으로 거절하고(`gpt-5-nano`), 도구가 있고 effort 가 없는 요청은 200 을 받았다(`gpt-5-nano` · `o4-mini`,
-2026-09-09).
+자체를 400 으로 거절하고(`gpt-5-nano`), 도구가 있고 effort 가 없는 요청은 200 을 받았다(`gpt-5-nano` · `o4-mini`).
 
 - **이 규칙은 Chat 클라이언트에 남고 공유 판정으로 옮기지 않는다.** "도구와 reasoning 이 한 요청에 함께 있어도 되는가"
   는 요청 표면의 성질이고, 둘이 공존하는 Responses 경로는 이 규칙을 적용하지 않는다. 반대로 ladder 검사는 두 경로가
   공유한다. 둘을 섞으면 두 엔드포인트 모두에서 400 인 값이 한쪽에서만 막힌다.
 - **내장 표의 reasoning 행은 모두 `true` 다**(gpt-5 계열, o-series — [`model-capabilities.md`](model-capabilities.md)).
   이 규칙은 호출자나 설정 선언이 `false` 를 적은 행에서만 발동한다.
-- **terra 가 Chat 에서 도구 요청을 거절하는 것은 이 규칙으로 피할 수 없다.** effort 를 싣지 않은 도구 요청도 Chat 에서는
-  400 이므로 처방은 파라미터 조정이 아니라 라우팅이다 — 측정과 오류 본문은
-  [`openai-responses-path.md`](openai-responses-path.md) 의 측정 결론에 있다. 그 경로에서 terra 에 `none` 을 보내면
-  도구가 있든 없든 200 이다(2026-10-05 실측). 나머지 rung(`low` · `medium` · `high`)은 도구 없이는 200, 도구와 함께면 400 이고,
-  클라이언트는 그 요청을 바꾸지 않고 내보내기 전에 한 번 WARN 한다(백로그 L-28).
+- **trace 왕복 행을 Chat 에 강제하면 도구 요청은 이 규칙으로 구할 수 없다.** 그런 모델(`gpt-5.6-terra` 와 `gpt-6*` 넷)은
+  effort 를 싣지 않은 도구 요청도 Chat 에서 400 이므로 처방은 파라미터 조정이 아니라 라우팅이다
+  ([`openai-responses-path.md`](openai-responses-path.md) §9). ladder 에 `none` 이 있는 행(terra · `gpt-6-sol` ·
+  `gpt-6-luna`)에는 출구가 하나 있다 — `reasoning_effort: none` 은 도구가 있어도 200 이다. 클라이언트는 그 요청을 바꾸지
+  않는다. 엔드포인트가 `CHAT_COMPLETIONS` 이고, 행이 trace 왕복과 ladder 의 `none` 을 말하고, 도구가 있고, 실리는 effort 가
+  `none` 이 아니면 내보내기 전에 한 번 WARN 한다(§5.1). `none` 으로 바꿔 보내지 않는 것은 §4.3 의 "올리지 않는다" 와 같은
+  이유다. ladder 에 `none` 이 없는 `gpt-6-astra` · `gpt-6.1-sol` 은 Chat 에서 도구 요청이 나갈 길이 없고 WARN 도 없다. 측정은
+  [`model-capabilities.md`](model-capabilities.md) §6
 
 ### 4.5 `gpt-5.6-terra` 행과 계열 prefix override 약속 — 약속을 좁힌다
 
-terra 는 측정된 ladder `{NONE, LOW, MEDIUM, HIGH}` 를 가진 **exact 행**이고, 나머지 네 플래그는 gpt-5 계열 행과 한
-출처에서 받는다(행 값과 측정은 [`model-capabilities.md`](model-capabilities.md)). exact 행은 모든 prefix 를 이긴다.
-그래서:
-
-- `InMemoryModelCapabilityRegistry.builderWithDefaults().registerPrefix("gpt-5", …)` 는 `gpt-5-mini` · `gpt-5-nano` ·
-  이후의 `gpt-5*` 이름에 닿지만 **`gpt-5.6-terra` 에는 닿지 않는다**
-- 그 이름을 덮으려면 `register("gpt-5.6-terra", …)` 를 쓰거나 그 이름의 설정 선언을 둔다 — 둘 다 내장 exact 행을 대체한다
-- `o1` · `o1-2024-12-17` 의 exact 행이 `registerPrefix("o1", …)` 를 가리는 것과 같은 규칙이고 처방도 같다
-
-**약속을 좁히는 이유.** "계열 override 는 모든 `gpt-5*` 이름에 언제나 닿는다" 를 지키려면 측정된 이름에 exact 행을 둘 수
-없고, 알려진 400 을 그대로 두어야 한다. 현재 레지스트리 모양에서는 exact 행도, `gpt-5` 앞의 terra prefix 도, 뒤의 terra
-prefix 도 그 약속을 깬다 — 레지스트리 모양을 바꿔서 둘 다 얻는 길은 없다. 물을 것은 모양이 아니라 약속의 어느 절반이
-load-bearing 인가였고, 레지스트리는 같은 클래스 안에서 o-series 에 대해 이미 약한 쪽 약속을 하고 있었다.
+`gpt-5.6-terra` 처럼 ladder 가 계열과 다른 이름은 **exact 행**이고, exact 행은 모든 prefix 를 이긴다. 그래서
+`registerPrefix("gpt-5", …)` 같은 계열 prefix override 는 그 이름에 닿지 않는다 — 덮으려면 그 이름을 `register` 하거나
+그 이름의 설정 선언을 둔다. 규칙과 약속을 좁힌 이유는 [`model-capabilities.md`](model-capabilities.md) §4.3 이다.
 
 terra 행에 `xhigh` · `max` 가 없는 것은 누락이 아니다 — 중립 어휘가 `HIGH` 에서 멈추기 때문이다(§4.1).
 
@@ -333,6 +339,7 @@ divergence 는 **설정된 값과 다른 설정으로 요청이 성공하는 조
 | penalty 대응물 없음(§3.4) | Anthropic | `presencePenalty=<v>` · `frequencyPenalty=<v>` |
 | effort 파라미터가 없는 모델(§4.3) | OpenAI 두 엔드포인트 | `reasoningEffort=<e>@<model>` |
 | Chat 도구 규칙(§4.4) | OpenAI Chat | `reasoningEffortOmitted=<e>@<model>` |
+| trace 왕복 모델을 Chat 에 강제한 도구 요청(§4.4) | OpenAI Chat | `forcedChatToolsWithoutNone=<reasoningEffort e \| no reasoningEffort>@<model>` |
 | ladder 밖 rung(§4.3) | OpenAI 두 엔드포인트 | `reasoningEffortOffLadder=<e>@<model>` |
 
 레지스트리 조회가 던지거나 `null` 을 돌려줄 때의 보고는 [`model-capabilities.md`](model-capabilities.md), thinking
@@ -351,10 +358,12 @@ divergence 는 **설정된 값과 다른 설정으로 요청이 성공하는 조
 sampling parameters; it is being omitted and the call will succeed without it."` 에서 `<model>` 은 해석된 모델 이름이다.
 
 "configured" 라고 쓰지 않는 이유: 요청에 실린 값의 출처가 하나가 아니다 — 에이전트 정의, 띄운 에이전트에게서 물려받은
-값(§3.5), 배포 기본값 키. 클라이언트가 보고를 결정하는 지점에서는 그것들을 구분할 방법이 없다. "이 요청에 실려 있다" 는
-어느 출처에도 참이고, 운영자가 무엇을 찾아야 하는지도 그대로 말한다. (이 문구를 고를 때는 서브에이전트 경로가 아무도
-적지 않은 `0.7` 을 싣고 있었다 — 그 상수는 2026-10-05 에 없어졌다.) 문구는 무엇이 빠지는지와 호출이 그것
-없이 성공한다는 것을 함께 말한다.
+값(§2.5), 배포 기본값 키. 클라이언트가 보고를 결정하는 지점에서는 그것들을 구분할 방법이 없다. "이 요청에 실려 있다" 는
+어느 출처에도 참이고, 운영자가 무엇을 찾아야 하는지도 그대로 말한다. 문구는 무엇이 빠지는지와 호출이 그것 없이 성공한다는
+것을 함께 말한다.
+
+이 규칙은 이 문서의 보고에 한정되지 않는다 — **두 클라이언트의 모든 divergence 보고**에 적용된다. 값의 출처를 구분할 수
+없다는 이유가 어느 보고에나 같기 때문이다.
 
 ### 5.3 두 보고 장치 — once 집합과 반복 보고 카운터
 
@@ -379,10 +388,9 @@ sampling parameters; it is being omitted and the call will succeed without it."`
 - **알아채는 쪽과 보고하는 쪽이 다르다.** 요청 파라미터 규칙(`OpenAiRequestParameters`, Responses 요청 팩토리, 변환기)은
   divergence 를 알아채고 `OpenAIDivergenceReporter` · `AnthropicDivergenceReporter` 로 넘긴다. once 의미는 클라이언트의
   집합에 있고 WARN 은 클라이언트 자신의 로거에서 나야 하므로, 스스로 보고하는 협력자는 둘 다 갖지 못한다.
-- **기록 · 방출 · 로그는 다르다.** Anthropic thinking 해석은 조립 중에 finding 을 기록하고 완성된 요청이 방출할 finding 을
-  고른다([`anthropic-thinking.md`](anthropic-thinking.md)). 방출된 finding 이 로그로 남는지는 이 절의 장치가 정한다 —
-  같은 signature 는 클라이언트당 한 번이고, 집합이 상한에 닿았으면 남지 않는다. 그래서 dedup 은 기록할 때가 아니라
-  방출할 때 한다.
+- **기록 · 방출 · 로그는 다르다.** finding 을 언제 기록하고 언제 방출하는지는 [`anthropic-thinking.md`](anthropic-thinking.md)
+  §8 이 정한다. 방출된 finding 이 로그로 남는지는 이 절의 장치가 정한다 — 같은 signature 는 클라이언트당 한 번이고, 집합이
+  상한에 닿았으면 남지 않는다. 그래서 dedup 은 기록할 때가 아니라 방출할 때 한다.
 
 ---
 
@@ -393,15 +401,12 @@ sampling parameters; it is being omitted and the call will succeed without it."`
 | `OpenAIConfig` 에 `omitSamplingParameters` boolean 노브 | capability 기술자와 같은 질문에 답하는 두 번째 레버라서 둘이 어긋날 수 있다. 레버는 기술자 하나다 |
 | `double getTemperature()` 를 유지하고 `Optional<Double> getConfiguredTemperature()` 를 옆에 더한다 | 공개 타입에 거의 같은 질문에 답하는 getter 가 둘 생기고, 이름이 뻔한 쪽이 거짓말을 한다 — temperature 를 보내지 않을 모델에도 `0.0` 을 돌려준다. 보고 여부는 명시/미설정 구분에 달려 있는데, 주 접근자가 미설정을 표현하지 못하면 다음 호출자는 그 구분을 틀린 getter 에서 읽는다 |
 | `ModelCapabilities.defaultReasoningEffort()` — reasoning 모델에 늘 명시 effort 를 보낸다 | "서버 기본값은 medium" 을 모델별 정책 기본값으로 능력 기술자에 섞는다. effort 를 설정하지 않은 요청은 생략으로 성공하는데(도구가 있어도 — §4.4) 그 경우를 위해 기술자의 뜻을 흐린다 (열린 질문은 §8) |
-| 모든 Anthropic 모델에 샘플링을 무조건 억제 | 측정된 11 모델 중 5 가 셋을 모두 받는다. 그 배포들에서 동작하던 설정을 조용히 드롭한다 |
-| `AnthropicConfig.temperature` 를 `0.0` 기본값으로 두고 레지스트리만 쓴다 | 억제는 동작하지만 provider 개발 규칙을 어기고, `0.0` 은 지어낼 수 있는 값 중 측정상 가장 나쁘다(§2.2). 내장 표가 모르는 거절 모델은 아무도 값을 넣지 않아도 400 이다 |
+| `AnthropicConfig.temperature` 를 `0.0` 기본값으로 두고 레지스트리만 쓴다 | 억제는 동작하지만 provider 개발 규칙을 어기고, `0.0` 은 지어낼 수 있는 값 중 측정상 가장 나쁘다(§2.2) |
 | `supportsSamplingParameters` 를 파라미터별 플래그로 나눈다 | 같은 여섯 모델이 둘 다 거절하므로 와이어 차이가 없다. 얻는 것은 생략과 구분되지 않는 `temperature: 1.0` 을 보낼 권리뿐이다. 과대 근사를 기록한다(§3.2) |
 | Anthropic 의 두 penalty 를 capability 분기로 보낸다 | "Anthropic 대응물 없음" 이라는 참이고 구체적인 문구가 모호한 문구로 바뀌고, 샘플링을 받는 모델에서는 여전히 드롭되는데 침묵한다 |
 | ladder 밖 rung 을 가장 가까운 받는 rung 으로 올린다 | 아무도 만들지 않은 요청을 조용히 보낸다. 생략은 서버 기본값을 남기고 보고가 그것을 참으로 기술한다 |
 | 바닥을 유지하고 구멍 필드(`lowestReasoningEffort` + 제외 rung)를 더한다 | 한 사실을 두 필드가 기술해 서로 어긋날 수 있고, 모든 독자가 둘을 맞게 조합해야 답을 얻는다. 집합이 곧 그 조합이다 |
 | `lowestReasoningEffort()` 를 `min(set)` 으로 남긴다 | 소스 호환이지만 조용히 틀리다 — 그 getter 가 부르는 식(`effort.compareTo(floor) >= 0`)이 terra 에 `minimal` 을 실은 식이다. 컴파일 오류가 더 나은 결과다 |
-| terra 를 고치려고 `gpt-5` prefix 행의 ladder 를 계열 교집합 `{LOW, MEDIUM, HIGH}` 로 좁힌다 | 이름 단위 행이 필요 없고 override 약속도 그대로지만, `minimal` 을 측정상 받는 `gpt-5` · `gpt-5-mini` · `gpt-5-nano` 에서 막는다. 어떤 모델도 갖지 않은 ladder 를 적는 것이고, 행은 자기가 매치하는 이름에 대한 측정된 사실을 적는다는 원칙을 뒤집는다 |
-| `registerPrefix("gpt-5.6-terra", …)` 를 `gpt-5` 앞에 둔다 | 같은 override 약속을 깨고, 아무도 본 적 없는 날짜 스냅샷에까지 ladder 를 주장한다 |
 | "`LlmModel` 먼저, 그다음 설정" 우선순위를 core 공유 헬퍼로 | 서로 무관한 두 설정 타입에 걸친 두 줄이라 `Supplier` 를 받는 추상이 필요하고 호출자는 둘뿐이다. 두 provider 에 같은 우선순위를 단언하는 테스트가 드리프트를 더 싸게 막는다 |
 | `reportDivergence` 를 core 공유 헬퍼로 추출 | 보고는 각 클라이언트의 로거에서 나야 하고 once 집합과 상한도 클라이언트별이다. 공유 헬퍼는 그 둘을 클라이언트에서 떼어 낸다 |
 
@@ -417,8 +422,8 @@ sampling parameters; it is being omitted and the call will succeed without it."`
 - **미설정 샘플링 값을 클라이언트 상수로 채우지 않는다.** 설정 필드에 기본값을 되살리면 "운영자가 0.0 을 원했다" 와
   "아무도 원하지 않았다" 가 같은 상태가 된다
 - **요청 파라미터를 모델 이름으로 분기하지 않는다.** 모델 지식은 레지스트리로만 온다([`model-capabilities.md`](model-capabilities.md))
-- **Anthropic 의 두 게이트 순서를 뒤집지 않는다.** capability 가 바깥, thinking 창이 안쪽이다
 - **"안전한" 값으로 대체하지 않는다.** 생략하고 보고한다
+- **강제 `tool_choice` 를 보내지 않는다.** 도구를 강제하는 자리를 요청 경로에 만들지 않는다(§2.4)
 - **effort 를 `compareTo` 로 바닥과 비교하지 않고, 바닥 getter 를 되살리지 않는다.** ladder 는 집합이다
 - **ladder 밖 rung 을 올리지 않는다**
 - **`ReasoningEffort` 에 상수를 끝에 붙이지 않는다.** ladder 의 제자리에 넣는다
@@ -435,19 +440,13 @@ sampling parameters; it is being omitted and the call will succeed without it."`
 
 - **Anthropic 의 `topP` 에는 배포 기본값이 없다** — `AnthropicConfig` 에 필드가 없어 그 값은 요청의 `LlmModel` 에서만
   온다(§2.1). 나머지 샘플링 값은 설정 키를 얻었다
-  ([`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) L-2,
-  [`configuration-surface.md`](configuration-surface.md) §3.3). 같은 항목의 `responsesApiEnabled` 가 운영자 경로로 내린
-  "Chat Completions 로 강제한 terra 의 `none`" 칸은 2026-10-05 에 쟀다(200). 그 경로의 `low` · `medium` · `high` 도 같은 날
-  쟀다 — 도구와 함께면 400 이다([`model-capabilities.md`](model-capabilities.md) §6.3)
+  ([`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) L-30,
+  [`configuration-surface.md`](configuration-surface.md) §3.3)
 - **reasoning 모델에 effort 를 설정하지 않았을 때 명시 effort 를 늘 보낼지** — 현재는 보내지 않고 서버 기본값에 맡긴다.
   기술자에 정책 기본값을 넣는 모양은 기각했지만(§6), 명시 전송 자체를 하지 않기로 닫은 판단은 기록되지 않았다. 백로그 미등록
-- ~~**서브에이전트 요청의 temperature `0.7`**~~ — 2026-10-05 에 없앴다. 띄운 에이전트가 값을 정하지 않으면 서브에이전트
-  요청에도 아무것도 실리지 않고 배포 기본값 키가 닿는다. `topP` 와 두 penalty 도 함께 물려받는다(§3.5).
-  `max tokens` 의 `4096` 은 2026-10-06 에 없앴다(백로그 EE-86) — 띄운 에이전트가 정하지 않으면 서브에이전트 요청에도 값이
-  실리지 않고, 클라이언트가 자기 config 의 `maxTokens` 를 쓴다. 그 config 값은 어느 설정 표면에서도 정할 수 없어 CLI 와
-  스타터에서는 여전히 4096 이다. 달라지는 것은 `AnthropicConfig` · `OpenAIConfig` 를 손으로 조립해 그 값을 바꾼 임베더뿐이다
-- **`top_k` 는 실제 값(`5`)에서만 거절이 측정되었다** — `top_p` 처럼 존재로 거절되는지는 재지 않았다. 지금은 보낼
-  경로가 없어 설계에 영향이 없지만, `LlmModel` 에 `topK` 가 생기면 "존재로 거절" 을 가정으로 물려받지 않아야 한다. 백로그 미등록
+- **OpenAI 클라이언트의 Chat 라우팅 summary 경고 두 개(`reasoningSummaryOffResponsesPath@` ·
+  `reasoningSummaryWithResponsesDisabled@`)는 아직 "is configured" 라고 말한다** — §5.2 의 문구 규칙과 어긋난다. summary
+  값도 에이전트 정의와 서브에이전트 상속(§2.5)에서 온다. 문구 수정이 남아 있다. 백로그 미등록
 - **미설정 temperature 가 서버 기본값(1.0)으로 샘플링되는 것이 에이전트 동작에 주는 영향은 측정되지 않았다** — 값을
   원하는 배포가 설정할 판단으로 남긴다. 백로그 미등록
 
@@ -461,23 +460,21 @@ sampling parameters; it is being omitted and the call will succeed without it."`
 | `aimon-core/…/llm/ReasoningEffort.java` | 다섯 rung, 오름차순 선언이 load-bearing 인 이유 |
 | `aimon-core/…/llm/capability/ModelCapabilities.java` | `acceptedReasoningEfforts()`, `Builder.lowestReasoningEffort` 축약, `supportsSamplingParameters` · `supportsToolsWithReasoning` |
 | `aimon-core/…/llm/capability/InMemoryModelCapabilityRegistry.java` | terra exact 행, `registerPrefix("gpt-5", …)` 가 terra 에 닿지 않는다는 좁힌 약속 |
-| `aimon-core/…/subagent/execution/SubagentLlmDefaults.java` | 서브에이전트의 샘플링 값 상속(없으면 미설정), `max tokens` 기본값 |
+| `aimon-core/…/subagent/execution/SubagentLlmDefaults.java` | `resolveModel` — 이름 외 여섯 값(샘플링 넷 · max tokens · effort · summary)의 상속, 없으면 미설정 |
 | `aimon-llm-openai/…/OpenAiRequestParameters.java` | `applySampling`, `requestedEffort`, `maySendEffort`, 억제·ladder 보고 문구, `SamplingSink` |
-| `aimon-llm-openai/…/OpenAILlmClient.java` | `applyReasoningEffort`(도구 규칙이 여기 남는 이유), `reportDivergence`(once 집합, 상한 32) · `reportRecurringDivergence` |
+| `aimon-llm-openai/…/OpenAILlmClient.java` | `applyReasoningEffort`(도구 규칙이 여기 남는 이유), `reportForcedChatToolsWithoutNone`(Chat 에 강제한 trace 왕복 모델의 WARN), `reportDivergence`(once 집합, 상한 32) · `reportRecurringDivergence` |
 | `aimon-llm-openai/…/OpenAIResponsesRequestFactory.java` | 같은 effort 게이트(도구 규칙 없음), penalty 를 보고하는 Responses `SamplingSink` |
 | `aimon-llm-openai/…/OpenAiReasoningEfforts.java` | 중립 rung → 와이어 값 번역의 유일한 자리 |
 | `aimon-llm-openai/…/OpenAIConfig.java` | 선택 샘플링·effort 필드, 값이 있을 때만 범위 검사 |
 | `aimon-llm-openai/…/OpenAIDivergenceReporter.java` · `aimon-llm-anthropic/…/AnthropicDivergenceReporter.java` | 협력자가 알아채고 클라이언트가 보고하는 구조 |
-| `aimon-llm-anthropic/…/AnthropicLlmClient.java` | `applySamplingParameters`(두 게이트), `reportSuppressedSampling`, penalty 보고, `reportDivergence` · `reportRecurringDivergence` |
+| `aimon-llm-anthropic/…/AnthropicLlmClient.java` | `reportOmittedSampling`(게이트 없는 생략 보고), penalty 보고, `reportDivergence` · `reportRecurringDivergence`, `endsOnAnAssistantMessage` · `noContentBlocksMessage`(prefill 진단) |
 | `aimon-llm-anthropic/…/AnthropicConfig.java` | nullable `temperature`, `reasoningEffort` |
 | `aimon-llm-anthropic/…/AnthropicThinkingResolver.java` | `requestedEffort` — 두 읽기 자리가 부르는 한 헬퍼 |
+| `aimon-llm-anthropic/…/AnthropicThinkingBlockBindingTest.java` (테스트) | `noForcedToolChoice` — 요청 본문에 `tool_choice` 가 없거나 `auto` 라는 회귀 가드 |
 | `docs/features/llm/llm-provider-development-guide.md` | "프로바이더는 값을 지어내지 않는다" 규칙과 생략 = setter 미호출 |
 
 경로의 `…` 는 `src/main/java/at/aimon/core/`(core) 또는 `src/main/java/at/aimon/core/llms/<provider>/`(provider
-모듈)다. Anthropic 샘플링 규칙이 `OpenAiRequestParameters` 같은 별도 파일이 아니라 클라이언트 메서드 하나인 것은
-의도다 — OpenAI 쪽 파일은 두 엔드포인트가 공유하는 규칙이라 존재하고, Anthropic 엔드포인트는 하나라서 떼어 내면 중복
-제거 없이 "capability 먼저, thinking 규칙 안쪽" 이라는 한 결정을 두 파일로 쪼갠다. 두 번째 Anthropic 엔드포인트가
-생기면 추출이 옳아진다.
+모듈)다. 테스트는 `src/test/java/…` 아래 같은 패키지다.
 
 ---
 
@@ -490,4 +487,4 @@ sampling parameters; it is being omitted and the call will succeed without it."`
 - [`model-name-resolution.md`](model-name-resolution.md) — 요청이 싣는 모델 이름
 - [`reasoning-traces.md`](reasoning-traces.md) — `reasoningTokens` 회계, trace 드롭 보고
 - [`../../features/llm/llm-provider-development-guide.md`](../../features/llm/llm-provider-development-guide.md) — provider 구현 가이드
-- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — 설정 표면의 열린 항목
+- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — 설정 표면의 열린 항목(L-30)

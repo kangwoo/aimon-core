@@ -1,15 +1,15 @@
 # 추론 트레이스 (Reasoning Traces)
 
 > Status: **IMPLEMENTED** — 코어의 `ReasoningTrace` 슬롯, assistant 메시지를 만드는 모든 자리의 부착, 전사 영속,
-> OpenAI(Responses 경로)와 Anthropic 두 provider 의 캡처·재전송, `TokenUsage.reasoningTokens` 회계가 들어가 있다.
-> 남은 것은 §11.
+> OpenAI(Responses 경로)와 Anthropic 두 provider 의 캡처·재전송, Anthropic thinking 블록 바인딩과 서버 드롭 보고 ·
+> 400 힌트 둘, `TokenUsage.reasoningTokens` 회계가 들어가 있다. 남은 것은 §11.
 >
 > 적용 대상: `aimon-core` — `at.aimon.core.llm`(`ReasoningTrace`, `Message`, `LlmResponse`, `TokenUsage`),
 > `…llm.streaming`(`ChunkAggregator`), `…subagent.task.codec`(`JsonSessionSnapshotCodec`),
 > `…agent.session.store`(`SessionRecordCodec`), `…agent.compact`(`MessageStripper`) ·
 > `aimon-llm-openai` — `OpenAiReasoningTraces`, `OpenAIResponsesMessageConverter`, `OpenAIResponsesStreamingMapper` ·
 > `aimon-llm-anthropic` — `AnthropicReasoningTraces`, `AnthropicOutputBlocks`, `AnthropicMessageConverter`,
-> `AnthropicStreamingMapper`, `AnthropicUsages`
+> `AnthropicStreamingMapper`, `AnthropicUsages`, `AnthropicInputTransformations`, `AnthropicLlmClient`
 
 ---
 
@@ -26,7 +26,7 @@
 - 코어가 항목을 담는 슬롯(`ReasoningTrace`)과, 그 슬롯이 메시지 · 전사 · 컴팩션 · 레닥션 · 토큰 추정과 만나는 경계
 - 두 provider 가 응답에서 슬롯을 채우고(캡처) 다음 요청에서 비우는(재전송) 규칙 — **두 provider 모두 슬롯을 채운다**
 - payload 를 직렬화하는 규칙, 되실을 수 없는 트레이스를 버리고 알리는 규칙
-- Anthropic 의 재전송 스위치 `replayThinkingBlocks`
+- Anthropic 의 재전송 스위치 `replayThinkingBlocks`, thinking 블록 바인딩이 필요한 이유, 서버가 버린 블록의 보고와 400 힌트
 - provider 가 보고하는 추론 토큰 수(`TokenUsage.reasoningTokens`)의 회계
 
 이 문서가 정하지 않는 것:
@@ -39,7 +39,8 @@
 | divergence 보고의 once 집합 / recurring 카운터 규칙 | [`request-parameters.md`](request-parameters.md) |
 | 모델이 trace 왕복을 받는가(`supportsReasoningTraceRoundTrip`) | [`model-capabilities.md`](model-capabilities.md) |
 | `replayThinkingBlocks` 의 설정 키와 네임스페이스 | [`configuration-surface.md`](configuration-surface.md) |
-| 컴팩션 전반 | [`../agent-execution/compaction.md`](../agent-execution/compaction.md) |
+| thinking 블록 바인딩의 와이어 모양(운반체 · 베타 헤더) | [`anthropic-thinking.md`](anthropic-thinking.md) |
+| 컴팩션의 판정 · 요약 호출 · 경계 마커 | [`../agent-execution/compaction.md`](../agent-execution/compaction.md) |
 
 ---
 
@@ -122,10 +123,11 @@ assistant 메시지를 만들지만 이 규칙의 대상이 **아닌** 자리와
 | `TranscriptBuffer.addAssistantMessage` | `String` 을 받는 편의 메서드다 |
 | `LlmClient.sendMessageStreaming` 의 기본 구현 | `sendMessage` 가 만든 그 `LlmResponse` 를 돌려주므로 트레이스가 그대로 지나간다 |
 
-### 3.2 영속 — 코덱의 `reasoning` 배열, `FORMAT_VERSION` 유지, 양방향 관용
+### 3.2 영속 — 코덱의 `reasoning` 배열, 형식 버전과 무관, 양방향 관용
 
 트레이스는 `Message` → `JsonSessionSnapshotCodec` → `SessionRecordCodec.encodeTranscript` → 백엔드의 전사 컬럼으로
-간다. `Message` 를 넓히면 저장되는 와이어 포맷이 넓어진다. [`frozen-names.md`](../../migration/frozen-names.md) 가
+간다. 이 체인 전체와 전사 형식은 [`../session/session-log.md` §9](../session/session-log.md#9-저장-형식과-이행) 가 정본이고, 이 절은
+필드 하나가 더해질 때의 관용만 말한다. `Message` 를 넓히면 저장되는 와이어 포맷이 넓어진다. [`frozen-names.md`](../../migration/frozen-names.md) 가
 지키는 경계는 **저장된 이름을 바꾸는 것**이고, 선택 필드를 더하는 것은 그 목록에 없다. 대신 더하는 쪽이 양방향으로
 실제로 관용적이어야 한다.
 
@@ -136,8 +138,9 @@ assistant 메시지를 만들지만 이 규칙의 대상이 **아닌** 자리와
 
 - **배열은 비어 있지 않을 때만 쓴다.** `toolUses` · `artifacts` 와 같은 방식이다. 그래서 트레이스가 없는 메시지의
   문서는 이 필드가 생기기 전과 바이트 단위로 같다
-- **`FORMAT_VERSION` 은 1 로 둔다.** 올리면 저장된 모든 스냅샷이 디코딩 불가가 되는데, 위 두 방향이 이미
-  관용적이므로 얻는 것이 없다
+- **트레이스는 형식 버전을 올리지 않는다.** `reasoning` 배열은 메시지 인코딩의 선택 필드라 v1 · v2 문서에 똑같이
+  실리고, 위 두 방향이 이미 관용적이다. 버전을 올리면 그 버전을 모르는 옛 빌드가 새 문서를 읽지 못하게 될 뿐 얻는 것이
+  없다. 형식 버전 자체(v1/v2)의 정본은 [`../session/session-log.md` §9.1](../session/session-log.md#91-형식) 이다
 - **세 `SessionRecordCodec` 백엔드는 바뀌지 않는다.** `encodeTranscript` 는 백엔드에 불투명 문자열을 넘기고(BSON 은
   필드 이름에 `.`·`$` 를, `jsonb` 는 U+0000 을 금지한다) 모든 백엔드가 그것을 텍스트 컬럼에 둔다. 백엔드는 새 필드를
   볼 수 없으므로 잘못 다룰 수도 없다
@@ -147,6 +150,9 @@ assistant 메시지를 만들지만 이 규칙의 대상이 **아닌** 자리와
 그 트레이스만 버린다(§6).
 
 ### 3.3 컴팩션 — 트레이스는 버리고 도구 호출은 남긴다
+
+컴팩션은 요약하는 범위의 메시지를 `MessageStripper` 로 정제해 요약 호출에 싣고, 그 범위를 요약 메시지로 대체한다.
+보존된 꼬리는 트레이스째 남는다 — 그래서 컴팩션 뒤의 재전송은 prefix 가 바뀐 이력이다(§7.2).
 
 `MessageStripper` 는 assistant 메시지를 재구성하면서 **도구 호출은 남기고 트레이스는 전부 버린다.** 이 비대칭이
 안전한 방향이다.
@@ -158,7 +164,7 @@ assistant 메시지를 만들지만 이 규칙의 대상이 **아닌** 자리와
 
 identity fast path 도 `hasReasoningTraces()` 를 확인한다. 이것이 없으면 텍스트만 있는 assistant 메시지가 fast path
 를 타고, 그 응답의 텍스트보다 훨씬 큰 payload 를 요약 LLM 호출에 싣는다. 트레이스를 버리는 일은 다른 재작성의 부수 효과가
-아니라 무조건이어야 "컴팩션이 긴 추론 세션의 크기를 묶는다" 가 참이 된다. 컴팩션 전반은
+아니라 무조건이어야 "컴팩션이 긴 추론 세션의 크기를 묶는다" 가 참이 된다. 컴팩션의 판정 · 요약 호출 · 경계 마커는
 [`../agent-execution/compaction.md`](../agent-execution/compaction.md) 가 정본이다.
 
 ### 3.4 레닥션 — payload 는 게이트 밖이다
@@ -185,7 +191,7 @@ identity fast path 도 `hasReasoningTraces()` 를 확인한다. 이것이 없으
 가드는 대략 추론 토큰만큼 과소 추정한다.
 
 **의도적으로 고치지 않는다.** 뻔한 수정이 틀렸다. blob 을 텍스트로 세면 실제 입력 비용보다 한 자릿수 크게 과대
-추정하고, 조기 컴팩션을 강제해 바로 그 트레이스를 파괴한다. 피해 반경은 묶여 있다. 컴팩션이 트레이스를 버리므로
+추정하고, 조기 컴팩션을 강제해 바로 그 트레이스를 파괴한다. 피해 반경은 묶여 있다. 요약된 범위의 트레이스가 사라지므로
 오차가 초기화되고, 컨텍스트 한도는 이미 추정 오차를 위한 여유를 두며, 같은 추정기가 이미 도구 **정의**라는 더 크고
 똑같이 세지 않는 항을 빼고 센다. context-length 400 을 조사하는 사람을 위해 이 문장을 남긴다.
 
@@ -193,7 +199,7 @@ identity fast path 도 `hasReasoningTraces()` 를 확인한다. 이것이 없으
 
 `encrypted_content` blob 은 응답 텍스트보다 훨씬 크고, 추론 세션의 assistant 메시지마다 하나씩 붙는다. 이전 요청의 thinking
 을 컨텍스트에 유지하는 Anthropic 모델에서는 그 블록이 입력으로 다시 과금된다. 이것을 없애도록 설계하지 않는다.
-payload 를 자르거나 상한을 두면 왕복이 깨지는데, 왕복이 이 기능 전체다. 컴팩션이 트레이스를 버려 긴 세션을 묶고,
+payload 를 자르거나 상한을 두면 왕복이 깨지는데, 왕복이 이 기능 전체다. 요약된 범위의 트레이스가 사라지므로 컴팩션이 긴 세션을 묶고,
 두 스위치(§3.4)가 트레이스를 아예 없앤다. 실제 증가량은 측정되지 않았다(§11).
 
 ---
@@ -220,7 +226,8 @@ assistant 메시지 하나에 대해:
 
 - 트레이스는 있고 tool use 는 없는 메시지도 문자열 fast path 가 아니라 블록 리스트로 내보낸다. 트레이스도 tool use 도
   없는 메시지만 이전과 같은 문자열 모양을 탄다
-- thinking 만 있는 assistant 메시지는 빈 text 블록을 내지 않는다. API 가 빈 text 블록을 거절한다. 트레이스가 전부
+- thinking 만 있는 assistant 메시지는 빈 text 블록을 내지 않는다. API 가 빈 text 블록을 거절한다(`text` 블록의 규칙이다 —
+  텍스트가 빈 thinking 블록은 §4.2). 트레이스가 전부
   버려지고 텍스트도 tool use 도 없으면 빈 블록 리스트는 합법 메시지가 아니므로 문자열 모양으로 돌아간다
 
 ### 4.2 캡처 규칙 — 여기서 갈린다
@@ -269,6 +276,10 @@ Anthropic 이 문서화한 왕복 계약은 이렇다.
 캡처는 `thinking` 과 `redacted_thinking` 을 **둘 다** 받는다. 타입이 `thinking` 인 블록만 거르면 `redacted_thinking` 이
 조용히 빠지고, 벤더는 그것을 여러 요청에 걸친 왕복 프로토콜을 깨는 전형적 원인으로 명시한다.
 
+**thinking 텍스트가 빈 서명 블록도 캡처하고 그대로 되싣는다.** `display` 기본값이 생략인 모델(Sonnet 5.5 · Haiku 5.5)은
+텍스트 없이 서명만 있는 블록을 돌려주고, 서버가 검증하는 것은 signature 다. 빈 텍스트를 '내용 없음' 으로 거르면 되실어야
+할 블록이 빠진다. §4.1 의 '빈 text 블록 금지' 는 `text` 블록 규칙이고 thinking 블록과 무관하다.
+
 캡처는 응답이 담은 블록 종류 중 `thinking` · `text` · `tool_use` 만 본다. `server_tool_use` 같은 서버 측 도구 블록은
 기록하지 않으므로 앵커를 끊는 경계로 작동하지 않는다. AIMON 은 서버 측 도구를 요청하지 않아 오늘은 도달하지 않는다.
 
@@ -305,9 +316,8 @@ Anthropic 이 문서화한 왕복 계약은 이렇다.
     닫힌 뒤 `IllegalStateException` 을 던지고, `toLlmResponse()` 는 클라이언트의 try 밖에서 불리므로 그 예외는 매핑되지
     않고 샌다
 
-두 provider 모두 스트리밍으로 흘러오는 숙고 텍스트를 reasoning delta 로 전달할 수 있다. 그것은 사람이 보는 텍스트이지
-되실을 payload 가 아니다. reasoning delta 나 reasoning summary 는 트레이스에 들어가지 않는다. summary 는
-`encrypted_content` 를 대신할 수 없다. 채널의 정본은 [`streaming.md`](streaming.md) 다.
+스트리밍으로 흘러오는 숙고 텍스트(reasoning delta · summary)는 트레이스에 들어가지 않는다 — 경계는
+[`streaming.md`](streaming.md) §5.4.
 
 ### 4.4 provider 이름은 요청마다 한 번 해석한다
 
@@ -395,6 +405,8 @@ orphaned 는 트리 안의 코드로는 도달하지 않는다. `MessageStripper
 트래픽 사실이어서 프로세스 중간에 시작될 수 있고, 서명당 한 번만 말하면 첫 발생 뒤 기능이 꺼진 채 침묵하기 때문이다.
 두 번째 줄부터는 발생 횟수가 붙는다. 기록부의 규칙은 [`request-parameters.md`](request-parameters.md) 가 정본이다.
 
+서버가 버린 블록의 보고(`input_transformations`)는 클라이언트 쪽 드롭이 아니므로 §7.3 에 있다.
+
 ### 6.1 호출을 잃는 유일한 자리 — 캡처 쪽 직렬화 실패
 
 캡처할 때 SDK 가 **자기 모델**을 직렬화하지 못하면 `OpenAiReasoningTraces.toTrace` 와
@@ -427,30 +439,17 @@ Anthropic 쪽 세 절반은 게이트가 다르다.
 
 **재전송 스위치가 있는 이유**는 재전송이 새로운 오류 부류를 도달 가능하게 만들기 때문이다. 벤더의 preserved-thinking
 prefix 검사에서 thinking 블록은 최상위 `system` 프롬프트 · `tools` · 그 앞의 메시지가 바뀌지 않은 동안만 유효하다.
-Claude Fable 5.1 이후 모델에서, 2026-08-31 이후 생성된 계정에는 기본으로 강제된다. AIMON 은 iteration 마다 시스템
-프롬프트를 다시 렌더링하고(메모리 주입, 스킬 훅) 클라이언트 쪽에서 컴팩션하므로, 둘 다 prefix 편집이다. 오류는
+Claude Fable 5.1 이후 모델에서, 2026-08-31 이후 생성된 계정에는 기본으로 강제된다. AIMON 은 턴마다 시스템 프롬프트를
+다시 렌더링하고(메모리 컨텍스트, 조립된 컨텍스트 블록) 클라이언트 쪽에서 컴팩션하므로, 둘 다 prefix 편집이다. 오류는
 ``Invalid `signature` in `thinking` block. The block is bound to a different conversation.`` 이다. 트레이스를 버리면
 무효가 될 것이 없고, 되실으면 이 오류에 닿을 수 있다. 스위치를 끄는 것은 벤더가 문서화한 해법 — 이력에서 `thinking`
 과 `redacted_thinking` 블록을 전부 뺀다 — 그대로다. 전사 증가(§3.6)를 없애는 수단이기도 하다. OpenAI 쪽의 같은 탈출구는
 `endpoint(OpenAiEndpoint.CHAT_COMPLETIONS)` 다.
 
-**기본값을 `true` 로 둔다.** 설정 없이 기능이 동작하게 하는 값이다. 이 문단은 위험을 "좁다 — Fable 5.1 이후 모델만" 이라고
-적었는데, 2026-11-10 에 클라이언트 기본 모델이 그 검사를 하는 `claude-sonnet-5-5` 로 옮기면서 **좁지 않게 되었다** — 새 계정의
-기본 경로가 다음 턴(시스템 프롬프트 재렌더링)이나 컴팩션 뒤에 이 400 을 맞고, 나쁜 블록이 이력에 남으므로 그 뒤 요청도
-전부 실패한다. 그래서 같은 변경이 **`drop_block`** 을 붙였다: 행이 `supportsThinkingBlockBinding` 을 말하는 모델
-(`claude-sonnet-5-5` · `claude-opus-5-5` · `claude-haiku-5-5`)에 thinking 블록을 되실을 때는
-`thinking.block_binding.prefix_mismatch_behavior: "drop_block"` 과 베타 헤더 `thinking-binding-controls-2026-08-01` 을
-싣는다. 그 필드는 어느 값이든 오래된 계정도 검사에 넣으므로 동작이 계정 나이와 무관하다. prefix 가 바뀌면 서버가 무효가 된
-블록만 버리고(유효한 블록은 남는다) 최상위 `input_transformations` 에 적으며, 클라이언트가 그것을 이유별로 1 · 10 · 100 …
-번째에 WARN 한다. 바인딩이 없는 모델(Fable 5.1, Mythos 5.1, 게이트웨이 개명)에서 이 400 이 나면 클라이언트가 두 처방 —
-그 이름에 `supportsThinkingBlockBinding: true` 선언, 또는 재전송 끄기 — 을 한 번 알린다. 실측(2026-11-10, Sonnet 5.5 ·
-Haiku 5.5): 바뀐 시스템 프롬프트와 컴팩션 모양의 이력 모두 200 에 `prefix_binding_mismatch` 드롭 하나, 같은 요청에 바인딩
-값을 `error` 로 바꾼 대조는 400 *"The block is bound to a different conversation"*. 설계와 실측 전부는
-[`anthropic-default-model-sonnet-5-5.md`](anthropic-default-model-sonnet-5-5.md) 다.
-
-**롤링 컨텍스트 engine 과 함께 쓰면** 창이 찬 뒤로 거의 모든 요청이 가장 오래된 메시지를 떨어뜨리므로(prefix 편집), 되실은
-블록이 거의 매번 버려지고 드롭 WARN 이 1 · 10 · 100 … 번째에 뜬다. 그 배포는 사실상 추론 재전송을 잃는다 — 결함이 아니라
-`drop_block` 이 하는 일이다. `false` 의 대가는 여전히 아무도 켜지 않는 기능이다.
+**기본값을 `true` 로 둔다.** 설정 없이 기능이 동작하게 하는 값이다. 클라이언트 기본 모델(`claude-sonnet-5-5`)이 prefix
+검사를 하므로 이 위험은 좁지 않다 — 바인딩 없이 되실으면 새 계정의 기본 경로가 다음 턴이나 컴팩션 뒤에 400 을 맞고, 나쁜
+블록이 이력에 남아 그 뒤 요청도 전부 실패한다. 그래서 기본값 `true` 는 thinking 블록 바인딩(§7.2)과 한 묶음이다. `false` 의
+대가는 아무도 켜지 않는 기능이다.
 
 **스위치는 클라이언트가 적용한다.** 클라이언트가 변환 전에 `AnthropicMessageConverter.withoutReasoningTraces` 로
 트레이스를 벗긴다. 변환기는 "받은 것을 되싣는다" 한 규칙만 갖고, `false` 인 요청의 body 는 트레이스가 없던 때와 같다.
@@ -484,6 +483,77 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
 스위치의 설정 키와, 공유 `supportsReasoningTraceRoundTrip`(모델 사실)과 벤더 `replayThinkingBlocks`(한 벤더의 서명 오류
 탈출구)를 네임스페이스가 가르는 이유는 [`configuration-surface.md`](configuration-surface.md) 에 있다.
 
+### 7.2 thinking 블록 바인딩 — prefix 가 바뀌면 요청 대신 블록을 버린다
+
+AIMON 은 prefix 를 예측할 수 있는 두 방식으로 편집한다.
+
+- **턴마다 다시 렌더링되는 시스템 프롬프트** — 메모리 컨텍스트와 조립된 컨텍스트 블록이 들어가므로 턴 사이에 바뀔 수 있다
+- **클라이언트 쪽 컴팩션** — 이력의 앞부분을 요약 메시지로 대체하고, 트레이스를 지닌 assistant 메시지가 있는 꼬리를 남긴다(§3.3)
+
+롤링 컨텍스트 engine 의 창도 prefix 를 편집한다(아래). 바인딩 없이 되실으면 편집 뒤 첫 요청이 400 이고, 나쁜 블록이 이력에
+남으므로 그 뒤 요청도 전부 같은 400 이다. 경고만으로는 부족하다 — 새 계정의 기본 경로가 매 요청 400 인 채 남는다.
+
+**thinking 블록 바인딩**은 prefix 가 바뀌었을 때 요청을 거절하지 말고 무효가 된 블록을 버리라고 서버에 말한다.
+
+- **실리는 조건.** 행이 `supportsThinkingBlockBinding` 을 말하는 모델(`claude-sonnet-5-5` · `claude-opus-5-5` ·
+  `claude-haiku-5-5`)에 재전송이 켜져 있을 때만 실린다. 재전송이 꺼져 있으면 묶을 블록이 없고 body 는 바인딩이 없던 때와 같다.
+  플래그가 exact 세 행에만 있고 prefix 행에 없는 이유는 [`model-capabilities.md`](model-capabilities.md) §3.3 이다
+- **무엇이 실리나.** `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` 과 베타 헤더
+  `thinking-binding-controls-2026-08-01` 이다. thinking 을 요청하지 않는 모드에서는 바인딩만 나르는 운반체 파라미터가 실린다.
+  운반체 · 베타 헤더 · 비-ADAPTIVE 행의 처리는 [`anthropic-thinking.md`](anthropic-thinking.md) §4.1 이 정본이다
+- **계정 나이와 무관하다.** 이 필드는 어느 값이든 오래된 계정도 검사에 넣는다
+- **무효가 된 블록만 버린다.** 서버는 유효한 블록을 남기고, 버린 블록을 응답에 적는다(§7.3)
+
+| 무엇 | 결과 | 근거 |
+|---|---|---|
+| 바뀐 시스템 프롬프트 뒤 재전송, `drop_block` | 200, 블록 하나 드롭(`prefix_binding_mismatch`) | `claude-sonnet-5-5` · `claude-haiku-5-5` 라이브 프로브(`AnthropicThinkingBindingLiveTest`) |
+| 컴팩션 모양의 이력(요약 user 메시지 + 트레이스를 지닌 assistant 꼬리) 재전송, `drop_block` | 200, 같은 드롭 | 같음 |
+| 같은 요청, 바인딩 값 `error`(대조) | 400 *"The block is bound to a different conversation"* | 같음 |
+
+대조가 400 이므로 200 은 검사가 돌았다는 뜻이다.
+
+**롤링 컨텍스트 engine 과 함께 쓰면** 창이 찬 뒤로 거의 모든 요청이 가장 오래된 메시지를 떨어뜨리므로(prefix 편집), 되실은
+블록이 거의 매번 버려지고 드롭 WARN 이 1 · 10 · 100 … 번째에 뜬다. 그 배포는 사실상 추론 재전송을 잃는다 — 결함이 아니라
+`drop_block` 이 하는 일이다.
+
+바인딩 대신 고려하고 기각한 대안은 [`anthropic-thinking.md`](anthropic-thinking.md) §9 에 있다.
+
+### 7.3 드롭 보고 — `input_transformations`
+
+서버가 버린 블록은 응답 최상위 `input_transformations` 배열에 적힌다. 응답은 200 이고 대가는 추론 재파생뿐이라, 클라이언트가
+읽어 말하지 않으면 운영자가 알 길이 없다.
+
+- **읽는 자리.** 블로킹은 `Message` 의 추가 속성이다. 스트리밍은 **`message_start` 이벤트의 `message` 객체**다(`claude-opus-5-5`
+  스트리밍 재전송으로 측정). 벤더가 자리를 문서화하지 않았으므로 스트리밍 매퍼는 `message_start` 의 메시지와 이벤트,
+  `message_delta` 의 이벤트와 델타 — 네 자리의 추가 속성을 읽고 스트림당 한 번만 보고한다
+- **추가 속성으로 읽는 전제.** SDK(3.8.0)는 이 필드의 타입을 베타 패키지에만 두고 non-beta `Message` 에는 두지 않는다. 그래서
+  값이 추가 속성으로 들어온다. SDK 가 non-beta 쪽에 이 필드를 모델링하면 값이 추가 속성에서 사라지고, 보고는 오류 없이
+  **조용히 멈춘다** — SDK 가 thinking 토큰 필드를 모델링하자 추가 속성 읽기가 아무것도 찾지 못하게 된 것과 같은 모양이다.
+  그래서 thinking 토큰은 지금 raw 접근자로 읽는다(§8)
+- **계수 단위는 드롭이 있는 응답이다.** 응답 하나에서 이유별 블록 수를 세어 이유마다 한 번, 서명
+  `thinkingBlocksDropped@<model>@<reason>` 의 recurring 카운터(1 · 10 · 100 … 번째)로 WARN 한다. 메시지에 그 응답의 블록 수가
+  실린다. 카운터 장치는 [`request-parameters.md`](request-parameters.md) 가 정본이다
+- **이유마다 따로 센다.** prefix 편집 말고도 모델 바인딩(모델 전환)과 계정 바인딩(`organization_binding_mismatch`)이 블록을
+  버린다
+- **원인 힌트는 `prefix` 를 담은 이유에만 붙는다.** 힌트는 시스템 프롬프트 재렌더링 · 컴팩션 · 롤링 창을 원인으로 든다.
+  부분 문자열로 고르는 이유는 벤더 문서가 이유 값을 적지 않고, 측정된 값이 `prefix_binding_mismatch` 였기 때문이다(§7.2).
+  이름이 바뀌거나 더 구체적인 prefix 이유에도 힌트가 남고, prefix 를 말하지 않는 이유에는 붙지 않는다 — 재렌더링된 시스템
+  프롬프트가 그 원인이 아니다
+- **보고는 요청을 실패시키지 않는다.** 값이 없거나 비었거나 해석할 수 없으면 아무 말도 하지 않는다
+
+### 7.4 400 힌트 둘 — thinking 블록 바인딩이 없을 때와 거절될 때
+
+prefix 검사나 바인딩 때문에 400 이 나면 클라이언트는 처방을 한 번 알린다. **예외는 바꾸지 않고 힌트를 옆에 둔다.**
+
+| | 바인딩 없는 이름이 검사에 걸림 | 바인딩을 실은 요청이 거절됨 |
+|---|---|---|
+| 언제 | 바인딩을 싣지 않는 이름 — 게이트웨이 개명, 표가 플래그를 말하지 않는 모델(Fable 5.1 · Mythos 5.1) — 이 prefix 검사 400 을 받을 때 | 바인딩을 실은 요청이 400 을 받을 때. 앞단(게이트웨이, Microsoft Foundry — 벤더가 미확인으로 적는다)이 베타 헤더나 필드를 통과시키지 않으면 예전에 되던 모든 요청이 400 이 된다 |
+| 조건 | `LlmInvalidRequestException` 이고 메시지가 "bound to a different conversation" 을 담는다. `baseUrl` 유무와 무관하다 | `LlmInvalidRequestException` 이고 요청의 `anthropic-beta` 에 바인딩 베타가 있다. `baseUrl` 뒤면 메시지와 무관하고(게이트웨이의 400 은 필드를 말하지 않을 수 있다), 직접 호출이면 메시지가 바인딩을 말할 때만 |
+| 보고 | `thinkingBlockBindingRejected`, 클라이언트당 한 번 | `thinkingBlockBindingRefused@<model>`, 이름당 한 번 |
+| 처방 | 그 이름에 `supportsThinkingBlockBinding: true` 선언(벤더가 그 모델에 `block_binding` 을 문서화했다면), 또는 재전송 끄기 | 그 이름에 `supportsThinkingBlockBinding: false` 선언. 그 뒤 바인딩 없는 prefix 검사까지 거절되면 재전송 끄기 |
+
+두 키의 철자는 [`configuration-surface.md`](configuration-surface.md) 에 있다.
+
 ---
 
 ## 8. `reasoningTokens` — 비용과 나란히 보고하고, 더하지 않는다
@@ -512,15 +582,15 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
 
 - **OpenAI (Responses)** — `OpenAiResponseUsages` 가 raw 접근자로 읽고 없는 카운터는 0 으로 둔다. 읽기 경로 전반은
   [`openai-responses-path.md`](openai-responses-path.md)
-- **Anthropic** — `usage.output_tokens_details.thinking_tokens` 다. 스트리밍에서는 마지막 `message_delta` 에만 온다. SDK
-  2.13.0 의 `Usage` · `MessageDeltaUsage` 에는 이 접근자가 없고, 두 타입의 `@JsonAnySetter` 덕분에 값이
-  `_additionalProperties()` 에 들어온다. `AnthropicUsages` 한 클래스가 블로킹과 스트리밍 양쪽에서 읽는다. 절대 던지지
+- **Anthropic** — `usage.output_tokens_details.thinking_tokens` 다. 스트리밍에서는 마지막 `message_delta` 에만 온다. SDK(3.8.0)는
+  이 필드를 모델링하지만 타입 접근자는 서버가 예상 밖 모양을 보내면 던지므로, `AnthropicUsages` 는 raw 접근자
+  (`_outputTokensDetails()` · `_thinkingTokens()`)로 읽는다. 블로킹과 스트리밍이 이 한 클래스를 쓴다. 절대 던지지
   않는다 — 키 없음 · 모양 틀림 · 숫자 아님 · overflow 는 모두 0 이다. 읽지 못한 카운터가 성공한 호출을 실패시키면 안
-  되기 때문이다. SDK 가 접근자를 갖게 되면 이 클래스 하나만 바뀐다
+  되기 때문이다
 
 | 무엇 | 결과 | 측정 |
 |---|---|---|
-| OpenAI 스트리밍 `/v1/responses` 응답의 `reasoning_tokens` | 양수이고 `completionTokens` 이하 | 2026-09-10 |
+| OpenAI 스트리밍 `/v1/responses` 응답의 `reasoning_tokens` | 양수이고 `completionTokens` 이하 | 라이브 프로브(스트리밍 `/v1/responses`) |
 | Anthropic extended 호출의 `output_tokens_details.thinking_tokens` | `thinking_tokens: 148` 이 `output_tokens: 239` 안에 포함, total = prompt + completion | `claude-haiku-4-5`, `AnthropicThinkingLiveTest` |
 
 ---
@@ -538,7 +608,7 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
 | 레닥션이 payload 를 다시 쓴다 | 암호문과 서명은 바이트 하나만 바뀌어도 무효가 된다(§3.4) |
 | 토큰 추정기가 트레이스 blob 을 텍스트로 센다 | 한 자릿수 과대 추정이 조기 컴팩션을 부르고 그 트레이스를 파괴한다(§3.5) |
 | 전사 증가를 막으려 payload 에 상한을 두거나 자른다 | 왕복이 깨진다. 왕복이 기능 전체다(§3.6) |
-| `FORMAT_VERSION` 을 올린다 | 저장된 모든 스냅샷이 디코딩 불가가 되는데, 두 방향이 이미 관용적이라 얻는 것이 없다(§3.2) |
+| 트레이스 필드 때문에 형식 버전을 올린다 | 두 방향이 이미 관용적이라 얻는 것이 없고, 옛 빌드만 새 문서를 못 읽게 된다(§3.2) |
 | `replayThinkingBlocks(false)` + thinking 을 생성 시 거절한다 | 서버가 받는 설정이다(측정 200). 거절하면 동작하는 배포를 막는다(§7.1) |
 | `reasoningTokens` 를 비용이나 `totalTokens` 에 더한다 | 이미 output 토큰에 포함되어 있어 두 번 과금하고 total 의 뜻을 깬다(§8) |
 | `reasoningTokens <= completionTokens` 불변식을 둔다 | 값을 채우는 것이 서버라, 회계상의 의외가 실패한 호출이 된다(§8) |
@@ -560,6 +630,7 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
 - **스트리밍 트레이스를 `STREAM_END` 뒤에 aggregator 로 넘기지 않는다.** 닫힌 aggregator 가 던지고 예외가 매핑 밖으로 샌다
 - **서명 없는 thinking 블록을 되싣지 않는다.** 확정 400 이다
 - **재전송 디코딩에서 다시 던지지 않는다.** 되실을 수 없는 트레이스는 버리고 보고한다
+- **드롭 보고가 요청을 실패시키게 하지 않는다.** `input_transformations` 를 못 읽으면 말하지 않는다
 - **캡처를 `thinkingMode` 에 걸지 않는다**
 - **reasoning delta 나 reasoning summary 를 `ReasoningTrace` 에 넣지 않는다.** 되실을 payload 가 아니다
 - **`reasoningTokens` 를 `totalTokens` 나 `costOf` 에 더하지 않는다.** 노드 사이 payload 의 새 카운터 키를 `asInt` 로 읽지 않는다
@@ -568,7 +639,8 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
 
 ## 11. 남은 것
 
-취소선을 그은 둘을 빼면 모두 백로그에 등록되지 않은 항목이다.
+**백로그에 등록된 것** — [`L-34`](../../backlog/llm-config-surface-open-items.md): Fable 5.1 · Mythos 5.1 은 prefix 검사를
+하지만 블록 바인딩을 말하지 않는다(그 모델들에서 prefix 검사는 아직 재지 않았다). 그 밖은 **등록되지 않은 것**이다.
 
 - **앵커의 필요성이 측정되지 않았다.** OpenAI 왕복이 **동작한다**는 것은 측정했지만 앵커를 빼면 실패하는지는 재지 않았다.
   일부러 틀리게 만든 요청이 필요하다
@@ -577,12 +649,6 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
   코어 변경이 필요하다
 - **`redacted_thinking` 스트리밍을 관측하지 않았다.** `content_block_start` 에 완결된 채 온다는 가정이 틀리면 스트리밍
   경로가 그 트레이스를 버린다
-- ~~preserved-thinking prefix 검사를 실제로 일으켜 보지 않았다~~ — 2026-11-10 에 일으켰다(§7, Sonnet 5.5 · Haiku 5.5).
-  Fable 5.1 에서는 여전히 재지 않았다
-- ~~`thinking-binding-controls-2026-08-01` beta header 와 `prefix_mismatch_behavior: "drop_block"`~~ — 2026-11-10 에
-  구현했다(§7). 바인딩을 아직 말하지 않는 모델(Fable 5.1 · Mythos 5.1)은
-  [`L-34`](../../backlog/llm-config-surface-open-items.md), 스트리밍 응답에서 드롭 목록이 어느 이벤트에 오는지는
-  [`L-36`](../../backlog/llm-config-surface-open-items.md) 이다
 - **전사 증가량이 측정되지 않았다.** iteration 40 번짜리 추론 도구 루프가 세션 행을 얼마나 키우는지 모른다(§3.6)
 - **레닥션 요구가 강한 배포를 위한 정책이 없다.** 트레이스를 다시 쓰는 것이 아니라 만들지 않는 정책이 필요하고, 그것은
   별도 설계다(§3.4)
@@ -603,7 +669,7 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
 | `modules/aimon-core/…/llm/LlmResponse.java` | 응답이 트레이스를 싣는 자리 |
 | `modules/aimon-core/…/llm/streaming/ChunkAggregator.java` | `addReasoningTrace` 가 닫힌 뒤 던짐 |
 | `modules/aimon-core/…/agent/impl/orca/OrcaAgentExecutor.java`, `…/subagent/execution/DefaultSubagentExecutor.java`, `…/skill/execution/llm/LlmSkillExecutor.java`, `…/memory/deriver/ReActLlmDeriver.java` | 부착 규칙을 따르는 네 루프 |
-| `modules/aimon-core/…/subagent/task/codec/JsonSessionSnapshotCodec.java` | `reasoning` 배열, 비어 있을 때 쓰지 않음, `FORMAT_VERSION` |
+| `modules/aimon-core/…/subagent/task/codec/JsonSessionSnapshotCodec.java` | `reasoning` 배열, 비어 있을 때 쓰지 않음, 형식 버전과 무관함 |
 | `modules/aimon-core/…/agent/session/store/SessionRecordCodec.java` | 세션 합계의 `reasoningTokens` 와 없는 필드의 0 |
 | `modules/aimon-core/…/agent/compact/MessageStripper.java` | fast path 의 `hasReasoningTraces()`, 재구성에서 트레이스를 버리는 이유 |
 | `modules/aimon-core/…/llm/token/HeuristicTokenEstimator.java`, `modules/aimon-llm-openai/…/token/TikTokenEstimator.java` | 트레이스를 세지 않음 |
@@ -617,9 +683,11 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
 | `modules/aimon-llm-anthropic/…/AnthropicReasoningTraces.java` | `payloadOf`, 합집합 파싱, JSON 객체 검사 |
 | `modules/aimon-llm-anthropic/…/AnthropicOutputBlocks.java` | 캡처 규칙, 재배열되는 세 모양, 서버 측 도구 블록 사각지대 |
 | `modules/aimon-llm-anthropic/…/AnthropicMessageConverter.java` | 재전송 규칙, 빈 text 블록 금지, `withoutReasoningTraces`, deprecated 1인자 overload, 드롭 보고 |
-| `modules/aimon-llm-anthropic/…/AnthropicStreamingMapper.java` | thinking 슬롯, 서명 없는 블록 드롭, `STREAM_END` 전 flush |
-| `modules/aimon-llm-anthropic/…/AnthropicLlmClient.java` | 요청당 provider 이름 1회 해석, 재전송 스위치 적용, `reportIfReplayIsOffWhileThinking`, recurring 카운터 |
-| `modules/aimon-llm-anthropic/…/AnthropicUsages.java` | `thinking_tokens` 비타입 읽기, 절대 던지지 않음 |
+| `modules/aimon-llm-anthropic/…/AnthropicStreamingMapper.java` | thinking 슬롯, 서명 없는 블록 드롭, `STREAM_END` 전 flush, `message_start` · `message_delta` 에서 드롭 목록 읽기(스트림당 한 번) |
+| `modules/aimon-llm-anthropic/…/AnthropicLlmClient.java` | 요청당 provider 이름 1회 해석, 재전송 스위치 적용, `reportIfReplayIsOffWhileThinking`, recurring 카운터, 400 힌트 둘(`reportIfThinkingBlockBindingRejected` · `reportIfThinkingBlockBindingRefused`) |
+| `modules/aimon-llm-anthropic/…/AnthropicUsages.java` | `thinking_tokens` raw 접근자 읽기, 절대 던지지 않음 |
+| `modules/aimon-llm-anthropic/…/AnthropicInputTransformations.java` | 드롭 보고, 이유별 서명, `prefix` 부분 문자열 규칙, 절대 던지지 않음 |
+| `modules/aimon-llm-anthropic/…/AnthropicThinkingResolver.java` | 바인딩을 싣는 조건과 운반체 파라미터 |
 | `modules/aimon-llm-anthropic/…/AnthropicConfig.java` | `replayThinkingBlocks` 기본값 |
 
 `…` 는 `src/main/java/at/aimon/core`(provider 모듈은 `…/llms/<provider>`) 까지의 경로다.
@@ -629,13 +697,14 @@ provider 이름을 받지 않는 1인자 `convertMessages` 는 `@Deprecated` 로
 ## 관련 문서
 
 - [`openai-responses-path.md`](openai-responses-path.md) — OpenAI 가 트레이스를 되싣는 엔드포인트, `output_item.done`, 읽기 경로
-- [`anthropic-thinking.md`](anthropic-thinking.md) — `thinking` 요청 파라미터, 모드 · 방언 · budget · `display`
+- [`anthropic-thinking.md`](anthropic-thinking.md) — `thinking` 요청 파라미터, 모드 · 방언 · budget · `display`, thinking 블록 바인딩의 와이어 모양
 - [`request-parameters.md`](request-parameters.md) — divergence 보고의 once 집합 / recurring 카운터, 샘플링 파라미터 생략
 - [`streaming.md`](streaming.md) — reasoning delta 채널(트레이스가 아닌 것), `ChunkAggregator`
 - [`multimodal-content.md`](multimodal-content.md) — `Message` 콘텐츠 블록
-- [`model-capabilities.md`](model-capabilities.md) — `supportsReasoningTraceRoundTrip`
+- [`model-capabilities.md`](model-capabilities.md) — `supportsReasoningTraceRoundTrip`, `supportsThinkingBlockBinding` 행
 - [`configuration-surface.md`](configuration-surface.md) — `replayThinkingBlocks` 설정 키와 네임스페이스
 - [`../agent-execution/compaction.md`](../agent-execution/compaction.md) — 컴팩션과 `MessageStripper`
+- [`../session/session-log.md`](../session/session-log.md) — 전사 형식 버전 · 로드 · 저장 체인
 - [`../../migration/frozen-names.md`](../../migration/frozen-names.md) — 영속 필드를 더하는 것과 이름을 바꾸는 것의 경계
 - [`../../features/llm/llm-provider-development-guide.md`](../../features/llm/llm-provider-development-guide.md) — provider 가 슬롯을 채우고 읽는 방법
 - [`../../features/llm/llm-usage-metering.md`](../../features/llm/llm-usage-metering.md) — `reasoningTokens` 는 기록되고 가격이 매겨지지 않는다

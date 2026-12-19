@@ -106,19 +106,16 @@
 
 | 문서 | 무엇이 있나 |
 |------|------------|
-| [`streaming.md`](llm/streaming.md) | LLM 응답을 provider 중립 청크로 흘리는 전송 — 청크 kind 와 싱크 계약, 게이트웨이 재시도와 reset, 실행기 이벤트와 프리픽스 보존, 전사에 답으로 남지 않는 추론 델타 채널 |
-| [`cancellation.md`](llm/cancellation.md) | 진행 중인 LLM 호출을 끊는 경로 — 중립 토큰, 요청 전에 등록되는 transport abort 레버와 소비 스레드의 단 한 번 close, 종료 이벤트 뒤의 전송 실패는 정상 반환이라는 불변식, SDK 재시도를 거부하는 전송 훅 |
-| [`cancellation-abort-close.md`](llm/cancellation-abort-close.md) | (IMPLEMENTED) 취소 콜백이 `StreamResponse.close()` 였던 결함의 원인 분석과 수정 계획 — SDK 소스로 확인한 사실(close 는 `Call.cancel()` 이 아니다 · SDK 는 끊긴 요청을 재시도한다), 처리 계약, 회귀 테스트 표. 결정 기록이고 규범은 `cancellation.md` §4 |
-| [`cancellation-abort-close-design.md`](llm/cancellation-abort-close-design.md) | (IMPLEMENTED, 승인본, 영어, 차이는 §11) 위 계획을 다듬은 설계 — transport spike 의 결정(OpenAI 는 자체 OkHttp 전송, Anthropic 은 SDK 어댑터 위의 데코레이터, 헤더로 호출과 시도를 잇는 시도별 훅), terminal event 뒤의 취소와 정상 완료 뒤 close 실패의 두 정책, JDK 만 쓰는 테스트 서버와 기준 커밋에서 실패하는 회귀 표, 기각한 대안 |
-| [`multimodal-content.md`](llm/multimodal-content.md) | 이미지·문서를 메시지에 싣는 콘텐츠 모델 |
-| [`model-capabilities.md`](llm/model-capabilities.md) | "이 모델이 무엇을 받는가" 를 조회할 수 있는 사실로 만드는 능력 기술자와 레지스트리 — fail-open 의 정의, 모델 이름을 스니핑하지 않는 이유, 내장 표의 행과 그 측정 근거 |
-| [`request-parameters.md`](llm/request-parameters.md) | 두 provider 가 와이어 요청을 조립할 때 함께 지키는 규칙 — 값을 지어내지 않는 우선순위, 샘플링 파라미터의 생략, reasoning effort ladder, 요청과 모델이 어긋날 때의 보고 |
-| [`reasoning-traces.md`](llm/reasoning-traces.md) | provider 의 불투명 추론 payload 를 도구 호출 너머로 되싣는 코어 슬롯 — 부착·영속 규칙, 두 provider 의 캡처와 재전송, 드롭과 보고, reasoning 토큰 회계 |
-| [`openai-responses-path.md`](llm/openai-responses-path.md) | OpenAI 클라이언트가 요청마다 Chat Completions 와 Responses 중 하나로 가는 이음매 — 라우팅 술어, Responses 요청·변환·오류, reasoning summary |
-| [`anthropic-thinking.md`](llm/anthropic-thinking.md) | Anthropic thinking 요청의 해석 — 모드 × 모델 방언, 예산 사다리와 clamp, `AUTO` 정책, display, 조립 중에는 보고하지 않는 보고 계약 |
-| [`configuration-surface.md`](llm/configuration-surface.md) | LLM 설정의 세 표면(CLI · 스타터 · frontmatter) — 공통과 벤더 네임스페이스를 가르는 규칙, 능력 선언 키, 바인딩 불변식, 값이 선언까지 옮겨지는지 보는 왕복 가드 |
-| [`model-name-resolution.md`](llm/model-name-resolution.md) | 요청에 실리는 모델 이름과 CLI 가 보여 주는 이름 — 모델을 적지 않은 부품은 클라이언트의 기본 모델로 돈다는 원칙, 쓰인 그대로 보내는 이름, provider 전환 기동 검사 |
-| [`anthropic-default-model-sonnet-5-5.md`](llm/anthropic-default-model-sonnet-5-5.md) | (IMPLEMENTED, 승인본, 영어, 차이는 §8) Anthropic 기본 모델을 은퇴하는 `claude-sonnet-4-5` 에서 `claude-sonnet-5-5` 로 옮긴 설계 — 5.5 세대의 깨지는 변경 감사, 세 exact 능력 행, 기본 `maxTokens` · timeout, preserved thinking 을 `drop_block` 으로 다루는 블록 바인딩과 그 대조군 실측, 은퇴 모델 WARN, 기각한 대안 |
+| [`streaming.md`](llm/streaming.md) | LLM 응답을 provider 중립 청크로 흘리는 전송 — 청크 kind 와 싱크 계약, 게이트웨이 재시도와 reset, 실행기 이벤트와 프리픽스 보존, `wasStreamed`, 전사에 답으로 남지 않는 추론 델타 채널과 그 전달 게이트 |
+| [`cancellation.md`](llm/cancellation.md) | 진행 중인 LLM 호출을 끊는 경로 — 중립 토큰, 요청 전에 등록되는 transport abort 레버와 소비 스레드의 단 한 번 close, 종료 이벤트 뒤의 전송 실패는 정상 반환이라는 불변식, SDK 재시도를 거부하는 전송 훅, 호출당 abort 객체의 상태 기계, 클라이언트 `close()` 수명, 설계가 기대는 SDK · OkHttp 사실 |
+| [`openai-responses-path.md`](llm/openai-responses-path.md) | OpenAI 클라이언트가 요청마다 Chat Completions 와 Responses 중 하나로 가는 이음매 — 라우팅 술어, Responses 요청·변환·오류, reasoning summary 게이트 |
+| [`multimodal-content.md`](llm/multimodal-content.md) | 이미지·문서를 메시지에 싣는 콘텐츠 모델 — 블록 3종, provider 변환, 블록을 아는 소비자와 블록 JSON |
+| [`reasoning-traces.md`](llm/reasoning-traces.md) | provider 의 불투명 추론 payload 를 도구 호출 너머로 되싣는 코어 슬롯 — 부착·영속·컴팩션 규칙, 두 provider 의 캡처와 재전송, thinking 블록 바인딩이 필요한 이유, `input_transformations` 드롭 보고와 400 힌트, reasoning 토큰 회계 |
+| [`model-capabilities.md`](llm/model-capabilities.md) | "이 모델이 무엇을 받는가" 를 조회할 수 있는 사실로 만드는 능력 기술자와 레지스트리 — fail-open 의 정의, 모델 이름을 스니핑하지 않는 이유, 내장 표의 행과 그 측정 근거, 형제 표(컨텍스트 창 · 가격)의 내장 행 원칙 |
+| [`model-name-resolution.md`](llm/model-name-resolution.md) | 요청에 실리는 모델 이름과 CLI 가 보여 주는 이름 — 모델을 적지 않은 부품은 클라이언트의 기본 모델로 돈다는 원칙, 쓰인 그대로 보내는 이름, provider 전환 기동 검사, 모델 수명 경고 |
+| [`request-parameters.md`](llm/request-parameters.md) | 두 provider 가 와이어 요청을 조립할 때 함께 지키는 규칙 — 값을 지어내지 않는 우선순위, 강제 `tool_choice` 를 보내지 않는 이유, 서브에이전트가 물려받는 요청 값, 샘플링 파라미터의 생략, reasoning effort ladder, 요청과 모델이 어긋날 때의 보고 |
+| [`anthropic-thinking.md`](llm/anthropic-thinking.md) | Anthropic thinking 요청의 해석 — 모드 × 모델 방언, thinking 블록 바인딩의 와이어 모양, budget ladder 와 clamp, 기본 `maxTokens`, `AUTO` 정책, display, 조립 중에는 보고하지 않는 보고 계약 |
+| [`configuration-surface.md`](llm/configuration-surface.md) | LLM 설정의 세 표면(CLI · 스타터 · frontmatter) — 공통과 벤더 네임스페이스를 가르는 규칙, 능력 선언 키, 설정 바인딩 불변식, 표면이 클라이언트 기본값을 고정하지 않는 이유, 값이 선언까지 옮겨지는지 보는 왕복 가드 |
 
 ### 상태를 갖는 서브시스템
 
@@ -379,11 +376,17 @@
 | `llm/provider-key-release-gate.md` | [`testing/release-gate-provider-keys.md`](testing/release-gate-provider-keys.md) — 마지막 판본 `784ae2f` |
 | `llm/provider-key-census-claim-and-inputs.md` | [`testing/release-gate-provider-keys.md`](testing/release-gate-provider-keys.md) — 마지막 판본 `5da3475` |
 | `llm/release-gate-docs-and-skill-input.md` | [`testing/release-gate-provider-keys.md`](testing/release-gate-provider-keys.md) — 마지막 판본 `d0a0046` |
+| `llm/cancellation-abort-close.md` | [`llm/cancellation.md`](llm/cancellation.md) — 마지막 판본 `41b08e84` |
+| `llm/cancellation-abort-close-design.md` | [`llm/cancellation.md`](llm/cancellation.md) — 마지막 판본 `05b4e424` |
+| `llm/anthropic-default-model-sonnet-5-5.md` | [`llm/model-name-resolution.md`](llm/model-name-resolution.md) · [`llm/anthropic-thinking.md`](llm/anthropic-thinking.md) · [`llm/reasoning-traces.md`](llm/reasoning-traces.md) · [`llm/model-capabilities.md`](llm/model-capabilities.md) · [`llm/cancellation.md`](llm/cancellation.md) · [`llm/configuration-surface.md`](llm/configuration-surface.md) · [`llm/request-parameters.md`](llm/request-parameters.md) — 마지막 판본 `49a4d844`(승인 본문은 `340f79c5`) |
 
 병합된 문서(세션 3종 → `session-model.md`, 워크플로 4종 → `workflow.md`, 지식 2종 →
 `knowledge-and-rag.md`, 트레이싱 2종 → `tracing.md`, 세션 백엔드 2종 → `backends.md`, llm 20종 → 개념별 10종과
 `testing/release-gate-provider-keys.md`)는 **절 번호가 보존되지 않는다.** 옛 문서의 `§N` 을 인용하던 링크는 대상 문서의 목차에서 다시 찾아야 한다.
-llm 의 옛 기록 16종은 트리에서 지웠다 — 원문은 표의 마지막 판본 커밋에서 `git show <커밋>:docs/design/llm/<파일>` 로 읽는다.
+llm 의 옛 기록 19종은 트리에서 지웠다 — 원문은 표의 마지막 판본 커밋에서 `git show <커밋>:docs/design/llm/<파일>` 로 읽는다.
+뒤의 셋(`cancellation-abort-close*.md` · `anthropic-default-model-sonnet-5-5.md`)은 두 번째 정리에서 지웠다. 둘은 §3.4 의 표지를 가졌지만
+경계 앞 본문이 승인 뒤에 표시 없이 고쳐져 표지가 성립하지 않았다. 이 정리로 llm 의 개념 문서 열 개도 다시 쓰였다 — 절 번호는
+대부분 유지되지만 `model-name-resolution.md` 의 옛 §8 ~ §10 은 §9 ~ §11 로, `request-parameters.md` 의 옛 §3.5 는 §2.5 로 옮겨 갔다.
 경로가 그대로인 `streaming.md` · `cancellation.md` · `multimodal-content.md` · `openai-responses-path.md` 도 내용이 다시 쓰여
 옛 절 번호가 맞지 않는다.
 session 의 옛 기록 5종도 같은 방식으로 지웠다(`git show <커밋>:docs/design/session/<파일>`). 경로가 그대로인 `session-model.md` ·

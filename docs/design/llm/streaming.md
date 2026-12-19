@@ -310,21 +310,19 @@ provider 별로 게이트가 서는 자리:
 2. **벤더 키 둘 대신 두면** boolean 이 `concise` · `detailed` 같은 입도를 표현하지 못하고, 출하된 boolean 설정
    키를 나중에 enum 으로 넓히는 것은 깨지는 타입 변경이다
 
-다시 볼 조건은 백로그 RD-4 에 있다.
+세 번째 provider 가 붙어도 이 결정이 기본값이다.
 
-**에이전트 frontmatter 에는 요청 쪽만 둔다 — `model.reasoningSummary` (RD-6, 2026-10-05).** 처음에는 두지 않았다.
-에이전트 정의는 에이전트를 서술하고, 터미널이 숙고를 렌더하는지는 그 에이전트를 돌리는 배포를 서술하며, 같은 정의 파일을
-CLI 사용자, 콘솔 없는 Spring 서비스, 스케줄 루틴이 함께 읽기 때문이다. 반대 논거가 이겼다 — 요청은 매 요청 출력 토큰을
-쓰고, 토큰 비용은 모델 동작 노브이므로 frontmatter 의 소관이다. 그래서 에이전트 정의는 **요청할지와 얼마나 자세히**를
-적을 수 있고, 렌더할지는 여전히 배포의 것이다.
+**에이전트 frontmatter 에는 요청 쪽만 둔다 — `model.reasoningSummary`.** 요청은 매 요청 출력 토큰을 쓰고, 토큰
+비용은 모델 동작 노브이므로 frontmatter 의 소관이다. 렌더할지는 여전히 배포의 것이다 — 같은 정의 파일을 CLI 사용자, 콘솔 없는
+Spring 서비스, 스케줄 루틴이 함께 읽기 때문이다. 그래서 에이전트 정의는 **요청할지와 얼마나 자세히**만 적는다.
 
 - **값.** `none` · `auto` · `concise` · `detailed`, 대소문자 무시. 뒤의 셋은 벤더 키(`llm.openai.reasoningSummary`)가
   받는 값과 철자가 같다. `none` 은 벤더 키에 없는 단 하나의 단어다 — 벤더 키는 적지 않는 것으로 끄는데, 배포가 켠 것을
   에이전트가 끄려면 적을 말이 있어야 한다. `ReasoningEffort.NONE` 과 같은 단어를 골랐다. `off` 는 받지 않는다 — YAML 이
-  인용하지 않은 `off` 를 불리언으로 읽으므로 인용 여부에 따라 뜻이 갈린다. 그 밖의 값(불리언, 빈 값, 모르는 단어)은 키와
-  네 값을 부르는 `AgentDefinitionParseException` 이다
+  인용하지 않은 `off` 를 불리언으로 읽으므로 인용 여부에 따라 뜻이 갈린다. 그 밖의 값은 파싱 오류다 — 철자와 예외는
+  [`configuration-surface.md`](configuration-surface.md) §7
 - **우선순위.** 에이전트 정의의 값(`none` 포함) > 배포의 벤더 키 > 클라이언트 기본(요청하지 않음). 능력 게이트
-  (`supportsReasoningSummary`)는 우선순위 **다음**에 걸린다. 요청 본문의 `reasoning.summary`, 스트림의 추론 델타 게이트(§5.4),
+  (`supportsReasoningSummary`)는 우선순위 **다음**에 걸린다. 요청 본문의 `reasoning.summary`, 스트림의 추론 델타 게이트(§5.3),
   "설정했는데 닿지 않는다" 보고 셋이 `OpenAiRequestParameters.requestedSummary` 한 곳의 답을 읽는다
 - **타입.** 중립 enum `at.aimon.core.llm.ReasoningSummary` 와 `LlmModel.reasoningSummary`(미설정 = 배포를 따른다).
   `model.reasoningEffort` 가 간 길과 같다. frontmatter 키는 이름이 중립이고 지금 따르는 provider 는 OpenAI 하나다. 배포
@@ -340,12 +338,14 @@ CLI 사용자, 콘솔 없는 Spring 서비스, 스케줄 루틴이 함께 읽기
 
 ### 5.7 측정 결론
 
-| 무엇 | 결과 | 측정 날짜 |
+아래는 두 provider 에 실제 요청을 보내 이벤트를 센 결과다.
+
+| 무엇 | 결과 | 근거 |
 |---|---|---|
-| Anthropic adaptive `thinking` + `display: summarized`, 숙고할 만한 프롬프트 | thinking 텍스트가 실제로 온다 — 요청하면 채널은 비지 않는다 | 2026-09-10 |
-| 스트리밍 숙고 이벤트 이름 — Anthropic | `content_block_delta` 안에 `thinking_delta` · `signature_delta` 가 온다 | 2026-09-10 |
-| 스트리밍 숙고 이벤트 이름 — OpenAI Responses | `response.reasoning_summary_text.delta` 가 온다 | 2026-09-10 |
-| `response.reasoning_text.delta` | 어느 서버에서도 관측되지 않았다 — 그것을 내는 모델을 위해 같은 게이트로 전달한다(RD-7) | 미측정 |
+| Anthropic adaptive `thinking` + `display: summarized`, 숙고할 만한 프롬프트 | thinking 텍스트가 실제로 온다 — 요청하면 채널은 비지 않는다 | 라이브 프로브 |
+| 스트리밍 숙고 이벤트 이름 — Anthropic | `content_block_delta` 안에 `thinking_delta` · `signature_delta` 가 온다 | 라이브 프로브 |
+| 스트리밍 숙고 이벤트 이름 — OpenAI Responses | `response.reasoning_summary_text.delta` 가 온다 | 라이브 프로브 |
+| `response.reasoning_text.delta` | 어느 서버에서도 관측되지 않았다 — 그것을 내는 모델을 위해 같은 게이트로 전달한다 | 관측되지 않음 — RD-7 |
 
 매퍼는 이벤트 이름 문자열이 아니라 이 와이어 타입에 대응하는 SDK 술어(`isThinking()` · `isSignature()` ·
 `isReasoningSummaryTextDelta()`)로 분기하므로, 위 결론은 매퍼가 읽는 이벤트가 실제로 도착한다는 뜻이다.
@@ -369,7 +369,8 @@ buffering 을 기본으로 하면 응답 완료 시점에야 화면에 뜬다 �
 **`StreamingRetryListener` — 폐기 통지를 타입으로.** 통지는 익명 콜백이 아니라 인터페이스다.
 `onRetry(previousAttempt, nextAttempt, reason)` 은 폐기된 시도마다 정확히 1회, **다음 시도의 chunk 가 하나도
 배달되기 전에** 호출된다. 이 순서가 계약이다 — 어기면 UI 가 새 텍스트를 그린 뒤에 화면을 지운다. `reason` 은
-`"5xx_retry"` · `"429_retry"` · `"fallback_model"` 같은 짧은 문자열이다.
+사람이 읽는 표시용 문자열이다 — 재시도면 폐기된 시도를 끝낸 예외의 단순 클래스 이름(`LlmRateLimitedException` ·
+`LlmOverloadedException`), 모델 fallback 으로 넘어가면 `"fallback_model"` 이다.
 
 **`LlmStreamTarget` — 인자 셋을 값 하나로.** 게이트웨이 스트리밍 오버로드는 `options` · `sink` ·
 `retryListener` 를 불변 값 객체 `LlmStreamTarget` 하나로 받는다. 셋은 언제나 함께 다니기 때문이다. listener 를
@@ -410,13 +411,14 @@ aggregator 에 chunk 미러링, 텍스트 delta 에서의 IRQ checkpoint. 핵심
 세 번째 줄이 §4.1 의 공백을 메운다 — provider 오류가 sink 를 침묵시키더라도 UI 소비자는 매달린 스트림을 보지
 않는다. 합성 `finishReason="error"` completion 은 **그 시도에서 delta 가 하나 이상 발행되었을 때만** 나간다 —
 UI 가 스트림 시작을 보지 못했다면 닫을 것도 없다. 여기서 delta 는 두 채널 모두다. 숙고만 흘린 뒤 실패한 시도도
-구독자가 렌더링하던 스트림을 연 것이므로 닫혀야 한다. 두 채널의 인덱스 시퀀스는 따로지만(§5.2) 이 판정은 둘을 함께
+구독자가 렌더링하던 스트림을 연 것이므로 닫혀야 한다. 두 채널의 인덱스 시퀀스는 따로지만(§7.1) 이 판정은 둘을 함께
 본다. `totalLength` 는 답 텍스트의 길이라 그 경우 `0` 이다.
 
 취소 시 프리픽스를 전사에 넣는 이유는 화면과 이력을 일치시키기 위해서다 — 최종 세션 스냅샷과 다음 LLM 호출이
 사용자가 본 것과 정확히 같은 텍스트를 싣는다. tool uses 는 의도적으로 비운다. 스트림 중간의 취소는 tool_call 을
-완결시킬 수 없다. 이 경로는 trace 도 붙이지 않는다 — 응답이 아직 집계되지 않았으므로 붙일 trace 가 없다. 보존된
-프리픽스 메시지의 압축은 [`../agent-execution/compaction.md`](../agent-execution/compaction.md) 소관이다.
+완결시킬 수 없다. 이 경로는 trace 도 붙이지 않는다 — 이유는 [`reasoning-traces.md`](reasoning-traces.md) §3.1 의 부착
+규칙에 있다. 보존된 프리픽스는 도구 호출도 트레이스도 없는 평범한 assistant 메시지이므로 압축은 그것을 다른 메시지와
+구별하지 않는다.
 
 취소 토큰이 실행기에서 provider 까지 가는 배선과 서브에이전트 실행기의 결말은
 [`cancellation.md`](cancellation.md) 가 정본이다. 스트리밍을 켠 어셈블리(CLI 기본)에서는 턴의 LLM 호출이 이
@@ -436,9 +438,10 @@ UI 가 스트림 시작을 보지 못했다면 닫을 것도 없다. 여기서 d
 
 ### 7.4 새 이벤트는 최소로 — `AssistantReasoningDelta` 하나
 
-**중단에 새 sealed 이벤트를 만들지 않는다.** `ExecutionCompleted(CompletionReason.INTERRUPTED)` 와
+**실행기 경로의 중단에는 새 sealed 이벤트를 만들지 않는다.** 실행기는 `ExecutionCompleted(CompletionReason.INTERRUPTED)` 와
 `AssistantTextStreamCompleted(finishReason="interrupted")` 의 조합으로 충분하고, `permits` 확장은 바깥의
-exhaustive switch 를 깨뜨린다.
+exhaustive switch 를 깨뜨린다. 라우팅 계층이 합성하는 `InterruptedAt` 은 끝낼 실행기가 없는 자리(축출 · holder 상실)의
+종단 이벤트다 — [`../agent-execution/interrupt.md` §10](../agent-execution/interrupt.md#10-종료-사유와-이벤트).
 
 **추론 채널이 더하는 이벤트는 `AssistantReasoningDelta` 하나다.** `AssistantTextDelta` 의 형제이고 `delta`
 (비어 있지 않음)와 `chunkIndex` 를 싣는다. 이 타입은 모델의 숙고이지 답이 아니며, assistant 메시지에 붙지 않고,
@@ -453,7 +456,8 @@ exhaustive switch 를 깨뜨린다.
 
 대가는 이름이다 — 두 이벤트의 이름이 하는 일보다 좁게 말한다. 두 클래스의 javadoc 이 그 사실을 적고 있고,
 개명하지 않는다. 두 이름은 공개 이벤트 타입이면서 노드 경계를 넘는 페이로드 프레임 이름이라, 개명은 sealed
-계층의 소스 파괴에 더해 롤링 업그레이드 중 프레임 유실을 뜻하기 때문이다. 열린 항목은 RD-5.
+계층의 소스 파괴에 더해 롤링 업그레이드 중 프레임 유실을 뜻하기 때문이다. 이 이름은
+[`../../overview/scope-model.md` §6](../../overview/scope-model.md#6-알려진-오칭-misnomer) 의 오칭 목록에 올라 있다.
 
 ---
 
@@ -468,7 +472,7 @@ exhaustive switch 를 깨뜨린다.
 스트리밍 모드 값을 싣는다. `OutputFormatter` 는 성공 결과를 보여 줄 때 `wasStreamed` 가 참이면 최종 답 본문을
 건너뛰고, iteration 푸터 같은 턴 마무리 표시와 에러 · 중단 분기는 그대로 둔다.
 
-이 한 비트는 **노드 경계를 넘는다.** `TurnResultPayload`(라우팅)와 Redis · Postgres 의 idempotency 코덱이
+이 한 비트는 **노드 경계를 넘는다.** `TurnResultPayload`(라우팅)와 세 세션 백엔드(Redis · Postgres · Mongo)의 idempotency 코덱이
 `wasStreamed` 를 직렬화한다 — 다른 노드가 재구성한 결과에서도 인쇄 생략 판단이 유지되어야 하기 때문이다.
 스트리밍은 노드 로컬이지만 그 결과의 한 비트는 공유된다.
 
@@ -534,7 +538,7 @@ CLI 플래그는 picocli `negatable = true` 로 필드 하나가 `--streaming` /
 | sink 에 누적 책임을 얹는다 | 인터페이스가 비대해지고 데코레이터마다 누적을 다시 구현해야 한다(§4.1) |
 | aggregator 를 provider 안에 캡슐화 | 실행기가 중단 시 사용자가 본 프리픽스에 닿을 경로가 없어진다(§4.2) |
 | Reactor · RxJava 기반 publisher | 외부 의존이 늘고, 좁은 콜백으로 지금의 요구가 충족된다. `Flow.Publisher` 로 옮길 여지만 남긴다 |
-| 중단 전용 sealed 이벤트 | 기존 두 이벤트의 조합으로 충분하고, `permits` 확장은 바깥 exhaustive switch 를 깬다(§7.4) |
+| 실행기 경로의 중단 전용 sealed 이벤트 | 기존 두 이벤트의 조합으로 충분하고, `permits` 확장은 바깥 exhaustive switch 를 깬다(§7.4) |
 | `AssistantTextDelta` 에 `isReasoning` 플래그 | 플래그를 잊은 모든 소비자가 숙고를 답으로 렌더하거나 영속한다. 플래그는 안전한 동작을 미래의 모든 소비자에게 opt-in 으로 만들고, 별도 타입은 구조로 만든다 |
 | `LlmStreamChunk` 의 `textDelta` 필드를 재사용 | 위 대안의 한 층 아래 판. kind 를 확인하지 않고 `getTextDelta()` 를 읽는 호출자가 바로 갱신되지 않을 호출자다(§3) |
 | 전송을 먼저 싣고 요청은 나중에 | 항상 빈 채널은 끝에서 끝까지 확인할 수 없다. budgeted 방언에서는 한 설정에서만 채널이 차고 나머지는 비어, 진단하기 가장 어려운 모양이 된다(§5.1) |
@@ -579,11 +583,8 @@ CLI 플래그는 picocli `negatable = true` 로 필드 하나가 `--streaming` /
 
 **백로그에 등록된 것** — [`../../backlog/reasoning-delta-stream-open-items.md`](../../backlog/reasoning-delta-stream-open-items.md)
 
-- ~~**RD-3** — REPL 의 `OutputFormatter.displayEvent` 가 `InterruptedAt` · `RejectedAt` 에서 던진다~~ — 2026-10-05 닫힘
-- **RD-4** — 중립 우산 키를 열 것인가(세 번째 provider, 또는 벤더 사이 이동 요구가 트리거)
-- **RD-5** — `AssistantTextStreamReset` / `…Completed` 의 이름이 시도 경계라는 실제 역할보다 좁다
-- ~~**RD-6** — 에이전트 정의의 `model.reasoningSummary`~~ — 2026-10-05 닫힘 (§5.6)
 - **RD-7** — `response.reasoning_text.delta` 는 어느 서버에서도 관측된 적이 없다
+- 같은 파일의 RD-8 · RD-9 는 Responses 경로의 미측정 항목이다 — [`openai-responses-path.md`](openai-responses-path.md) §12
 
 **등록되지 않은 것**
 
@@ -622,13 +623,13 @@ CLI 플래그는 picocli `negatable = true` 로 필드 하나가 `--streaming` /
 | `aimon-llm-anthropic` — `AnthropicStreamingMapper.java` | `forwardReasoning` 게이트, `thinking_delta` 의 두 소비자, `signature_delta` 미전달 |
 | `aimon-llm-anthropic` — `AnthropicLlmClient.java` | `getThinkingDisplay().isPresent()` 를 매퍼에 넘기는 자리, 요청 전에 등록하는 `onCancel(abort::abort)` |
 | `aimon-llm-openai` — `OpenAIResponsesStreamingMapper.java` | 두 추론 이벤트 계열, `addReasoningTrace` 를 부르지 않는 `emitReasoningDelta` |
-| `aimon-llm-openai` — `OpenAILlmClient.java`, `OpenAIResponsesExchange.java` | `getReasoningSummary().isPresent()` 게이트 전달 |
+| `aimon-llm-openai` — `OpenAILlmClient.java`, `OpenAIResponsesExchange.java` | `OpenAiRequestParameters.requestedSummary(...).isPresent()` 게이트 전달 |
 | `aimon-llm-openai` — `OpenAIStreamingMapper.java` | Chat Completions 매퍼 — 추론 chunk 없음, `TOOL_USE_READY` |
 | `aimon-llm-{openai,anthropic}` — `*ArchitectureTest.java` | SDK 타입 비노출 규칙 |
 | `aimon-session-routing` — `internal/AgentExecutionEventPayload.java` | 추론 delta 프레임, 모르는 타입을 건너뛰는 decoder |
 | `aimon-session-routing` — `internal/SessionEventRelay.java` | 드롭 등급(정본 서술은 `../session/routing.md`) |
 | `aimon-session-routing` — `internal/TurnResultPayload.java` | 노드 경계를 넘는 `wasStreamed` |
-| `aimon-session-{redis,postgres}` — idempotency 코덱 | `wasStreamed` 직렬화 |
+| `aimon-session-{redis,postgres,mongodb}` — idempotency 코덱 | `wasStreamed` 직렬화 |
 | `aimon-bootstrap` — `spec/ExecutorSpec.java`, `AimonStackBuilder.java` | `streaming` 기본값과 실행기 팩토리 전달 |
 | `aimon-cli` — `config/CliSettings.java`, `AimonCli.java` | CLI 기본 on, `--streaming` / `--no-streaming` 적용 시점 |
 | `aimon-cli` — `repl/OutputFormatter.java` | 네 이벤트 렌더, `[thinking]` 표지, `reasoningLineOpen` 전환 규칙, `wasStreamed` 인쇄 생략 |
@@ -647,5 +648,5 @@ CLI 플래그는 picocli `negatable = true` 로 필드 하나가 `--streaming` /
 - [`../tool/parallel-execution.md`](../tool/parallel-execution.md) — 그 중첩이 올라타는 디스패처 계약
 - [`../agent-execution/interrupt.md`](../agent-execution/interrupt.md) — `CancellationSignal` · `CompletionReason.INTERRUPTED`
 - [`../agent-execution/interceptor.md`](../agent-execution/interceptor.md) — 이벤트와 인터셉터의 역할 분리
-- [`../agent-execution/compaction.md`](../agent-execution/compaction.md) — 보존된 프리픽스 메시지의 압축 정책
+- [`../agent-execution/compaction.md`](../agent-execution/compaction.md) — 압축 — 보존된 프리픽스도 다른 메시지처럼 다룬다
 - [`../../backlog/reasoning-delta-stream-open-items.md`](../../backlog/reasoning-delta-stream-open-items.md) — 추론 스트림의 열린 항목

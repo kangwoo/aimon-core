@@ -7,7 +7,7 @@
 > 적용 대상: `aimon-llm-openai` — `at.aimon.core.llms.openai`(`OpenAILlmClient`, `OpenAIEndpointExchange`,
 > `OpenAIStreamHandle`, `OpenAIChatCompletionsExchange`, `OpenAIResponsesExchange`, `OpenAIResponsesRequestFactory`,
 > `OpenAIResponsesMessageConverter`, `OpenAIResponsesStreamingMapper`, `OpenAiResponseErrors`, `OpenAiResponseUsages`,
-> `OpenAiResponseStopReasons`, `OpenAiReasoningSummary`, `OpenAIConfig`) ·
+> `OpenAiResponseStopReasons`, `OpenAiReasoningSummary`, `OpenAIConfig`, `OpenAiEndpoint`) ·
 > `aimon-core` — `ModelCapabilities.supportsReasoningTraceRoundTrip()` · `supportsReasoningSummary()`.
 
 ---
@@ -63,7 +63,7 @@ AIMON 이 도는 바로 그 모양이다. 이것을 푸는 엔드포인트가 `/
    `gpt-4o` 로 도는 컴팩션 호출은 흔한 경우다. 생성 시점에 형제를 고르면 에이전트가 모델을 덮어쓰는 순간 엔드포인트가
    틀린다. 이것을 맞추려면 두 형제를 소유하고 디스패치하는 세 번째 타입이 필요하고, 그러면 같은 구조에 클래스 하나와
    `LlmClientFactory` · 스타터 자동설정이 배워야 할 생성 지점 하나가 더 붙을 뿐이다
-2. **형제는 보존 동작을 복제한다.** 이미 취소된 호출의 빠른 경로, 스트림을 연 **뒤에** 등록하는 `onCancel`, 취소된
+2. **형제는 보존 동작을 복제한다.** 이미 취소된 호출의 빠른 경로, 요청을 보내기 **전에** 등록하는 `onCancel`, 취소된
    스트림을 재분류하는 세 갈래 catch, `SseException` 분류, `null` 을 돌려주는 `perRequestOptions` — 어느 것도
    엔드포인트에 따라 달라지지 않는다. 둘째 클래스에 복사하면 맞춰야 할 곳이 둘이 되고, 그중 하나는 기존 테스트가 보지
    않는 곳이다
@@ -90,6 +90,8 @@ interface OpenAIStreamHandle extends AutoCloseable {   // StreamResponse<T> 의 
 - **`OpenAIStreamHandle` 이 있는 이유는 하나다.** `StreamResponse<ChatCompletionChunk>` 와
   `StreamResponse<ResponseStreamEvent>` 에는 쓸모 있는 공통 상위 타입이 없다. 제네릭을 세 메서드 뒤로 지워야 클라이언트가
   소비·close 순서 하나, `onCancel` 등록 하나, catch 연쇄 하나를 유지할 수 있다
+- **`abort()` 와 `close()` 가 나뉘는 이유** — 레버는 `abort()` 이고 `close()` 는 레버가 아니다 — 는
+  [`cancellation.md`](cancellation.md) §4.1 이 정한다. 핸들은 그 둘을 엔드포인트와 무관한 한 모양으로 내놓을 뿐이다
 - **핸들에는 `toLlmResponse()` 가 없다.** aggregator 는 클라이언트가 소유하고, 클라이언트가 try 밖에서 직접
   `aggregator.toLlmResponse()` 로 끝낸다
 - **sink 와 aggregator 는 생성자 상태가 아니라 `openStream` 인자다.** 블로킹 경로에는 둘 다 없고, 두 경로 중 하나에서만
@@ -124,9 +126,9 @@ switch (config.getEndpoint()) {
 | `ModelCapabilities.supportsReasoningTraceRoundTrip()` | 이 **모델**이 다음 요청에 되실을 reasoning trace 를 돌려주는가 | 모델 사실. provider 중립 |
 | `OpenAIConfig.getEndpoint()` | 이 **배포**가 어느 엔드포인트를 쓰는가 — `AUTO` · `CHAT_COMPLETIONS` · `RESPONSES` | 운영 사실. 기본 `AUTO` |
 
-**`AUTO` 만 선택을 모델에 맡긴다.** 나머지 둘은 모델과 상관없이 한쪽으로 보낸다. `AUTO` 는 이 값이 생기기 전의 동작
-그대로이고, `CHAT_COMPLETIONS` 는 폐기 예정인 `responsesApiEnabled(false)` 가 하던 일이다(`true` 는 `AUTO`). 둘을 함께
-설정하면 `build()` 가 실패한다 — 같은 뜻이어도 그렇다.
+**`AUTO`(기본값)만 선택을 모델에 맡긴다.** 나머지 둘은 모델과 상관없이 한쪽으로 보낸다. 폐기 예정인
+`responsesApiEnabled(false)` 는 `CHAT_COMPLETIONS`, `true` 는 `AUTO` 와 같다. 둘을 함께 설정하면 `build()` 가 실패한다 —
+같은 뜻이어도 그렇다.
 
 **엔드포인트를 강제해도 모델에 대한 사실은 바뀌지 않는다.** 샘플링 억제와 effort ladder 는 어느 엔드포인트에서나 행이
 정한다. 특히 reasoning item 왕복은 엔드포인트가 아니라 `supportsReasoningTraceRoundTrip()` 를 따른다. `RESPONSES` 로
@@ -139,7 +141,7 @@ switch (config.getEndpoint()) {
 **모델 이름은 요청에서 온다.** `LlmModel` 의 이름이 클라이언트의 설정 모델을 덮어쓰고, 그 이름으로 능력을 조회한다.
 이것이 선택을 클라이언트 단위가 아니라 요청 단위로 만든다. 결정 어디에도 모델 이름 문자열은 없다 — 모델 지식은
 레지스트리로만 들어온다([`model-capabilities.md`](model-capabilities.md)). 능력을 조회할 수 없는 모델은 `unknown()`
-으로 떨어지고 그 답은 `false` 이므로, 설명되지 않은 모델은 새 엔드포인트로 가지 않는다. 레지스트리 조회 자체가
+으로 떨어지고 그 답은 `false` 이므로, `AUTO` 에서 설명되지 않은 모델은 새 엔드포인트로 가지 않는다. 레지스트리 조회 자체가
 실패해도 같은 결과다(조회 오류의 fail-open 도 model-capabilities.md).
 
 **첫 항은 엔드포인트가 아니라 중립 사실이다.** 그 사실에서 OpenAI 엔드포인트를 추론하는 일은 OpenAI 엔드포인트를 알아도
@@ -153,7 +155,8 @@ switch (config.getEndpoint()) {
 없다. 기본 재시도 정책은 404 를 재시도하지 않으므로 이 실패는 한 번 크게 난다.
 
 Responses 로 가지 않는 요청은 Chat Completions 로 간다. 거기서는 도구와 effort 를 함께 받지 못하는 모델의 effort 를
-생략하는 도구 규칙이 다시 적용된다 — 그 규칙의 정본은 [`request-parameters.md`](request-parameters.md) 다.
+생략하는 도구 규칙이 다시 적용된다. trace 왕복 모델을 Chat 에 강제한 도구 요청의 WARN 도 그 문서가 정한다 — 정본은
+[`request-parameters.md`](request-parameters.md) §4.4 다.
 
 **provider 이름도 같은 자리에서 한 번 해석된다.** `getProviderName()` 은 재정의할 수 있는 메서드이므로, 요청 팩토리가
 어느 저장된 trace 가 자기 것인지 가리는 이름과 exchange 가 돌아온 trace 에 붙이는 이름이 같아야 한다. 규칙 자체는
@@ -178,10 +181,8 @@ Responses 로 가지 않는 요청은 Chat Completions 로 간다. 거기서는 
 | `temperature` / `top_p` | 같은 둘. **presence · frequency penalty 는 없다** |
 | — | `store(false)` + `include(REASONING_ENCRYPTED_CONTENT)` — 후자는 행이 trace 왕복을 말할 때만(§4.2) |
 
-샘플링 파라미터는 Chat 경로와 같은 규칙으로 싣는다 — 누군가 값을 넣었을 때만, 생략은 setter 를 부르지 않는 것으로.
-두 엔드포인트가 같은 `OpenAiRequestParameters.applySampling` 을 거치므로 서로 어긋날 수 없다. 이 엔드포인트에 없는
-두 penalty 는 조용히 사라지지 않고 divergence 로 보고된다. 규칙의 정본은
-[`request-parameters.md`](request-parameters.md) 다.
+두 엔드포인트가 같은 `OpenAiRequestParameters.applySampling` 을 거치고, 이 엔드포인트에 없는 두 penalty 는 divergence 로
+보고된다 — [`request-parameters.md`](request-parameters.md) §3.3.
 
 ### 4.2 `store(false)` 와 `include(reasoning.encrypted_content)`
 
@@ -207,11 +208,9 @@ Responses 로 가지 않는 요청은 Chat Completions 로 간다. 거기서는 
 reasoning 이 함께 가는 것이 이 경로의 존재 이유이므로, 설정된 effort 는 그대로 가고 설정되지 않은 요청은 서버 기본값을
 받는다.
 
-**ladder 검사는 남는다.** 모델이 어떤 rung 을 받는지는 엔드포인트가 아니라 모델에 대한 사실이므로, 두 엔드포인트가 같은
-`OpenAiRequestParameters.maySendEffort` 를 부른다. 도구 규칙과 함께 이 검사까지 빼면 모델이 받지 않는
-`reasoning.effort` 가 이 엔드포인트에 400 으로 도착한다. `Reasoning.effort` 는 `supportsReasoningEffort()` 가 거짓이거나
-요청 rung 이 모델의 `acceptedReasoningEfforts` 에 없으면 설정하지 않고 보고한다. 어느 모델이 어느 rung 을 받는지는
-[`model-capabilities.md`](model-capabilities.md), 생략·보고 규칙은 [`request-parameters.md`](request-parameters.md) 다.
+**ladder 검사는 남는다.** rung 은 엔드포인트가 아니라 모델의 사실이라 두 엔드포인트가 같은
+`OpenAiRequestParameters.maySendEffort` 를 부른다 — 이유와 생략·보고 규칙은 [`request-parameters.md`](request-parameters.md)
+§4.2 · §4.3 이다.
 
 **`reasoning` 객체는 서로 독립인 두 부분에서 만든다** — effort 와 summary(§8). 둘 중 하나라도 실렸을 때만 객체를 설정한다.
 effort 가 게이트에서 떨어져도 summary 요청은 살아남고, 그 반대도 같다.
@@ -334,13 +333,11 @@ Responses 의 `function_call` 은 item `id`(`fc_…`, SDK 에서 선택)와 `cal
 ### 6.3 스트림 — reasoning item 은 `output_item.done` 에서 취한다
 
 - **reasoning item 은 종료 `Response` 가 아니라 `response.output_item.done` 에서 취한다.** SDK 가 `store: false` 에서 완성된
-  item 과 `encrypted_content` 를 그 이벤트에서 쓰라고 지목한다. 측정으로 이유가 더 구체적이 되었다 — `.added` 와 `.done`
-  의 `encrypted_content` 는 서로 다르고 둘 다 되실으면 수용된다(§9). `.added` 는 item 이 열린 순간의 짧은 봉투다. 그것을
-  읽으면 던지지도 400 이 나지도 않고 **더 짧은 trace 를 조용히 되싣는다.** 그래서 `.done` 을 고르는 근거는 수용 여부가
-  아니라 내용의 완전성이다
+  item 과 `encrypted_content` 를 그 이벤트에서 쓰라고 지목한다. `.added` 와 `.done` 의 `encrypted_content` 는 서로 다르고
+  둘 다 되실으면 수용된다(§9) — `.added` 는 item 이 열린 순간의 짧은 봉투라, 읽으면 던지지도 400 이 나지도 않고 **더 짧은
+  trace 를 조용히 되싣는다.** 그래서 `.done` 을 고르는 근거는 수용 여부가 아니라 내용의 완전성이다
 - **`response.output_text.done` 은 무시한다.** 텍스트는 델타로 이미 모였고, 그것까지 읽으면 텍스트가 두 번 센다
-- **추론 델타는 reasoning item 과 섞이지 않는다.** 두 delta 계열(§8)은 사람이 보는 텍스트이고 `REASONING_DELTA` chunk 로
-  나가며, reasoning trace 에는 절대 들어가지 않는다. 채널 규칙은 [`streaming.md`](streaming.md) 다
+- **추론 델타는 reasoning trace 에 섞지 않는다** — 채널 규칙은 [`streaming.md`](streaming.md) 다
 
 ### 6.4 stop reason — `status` · `incomplete_details.reason` · 도구 호출 유무
 
@@ -357,8 +354,8 @@ Chat 의 `finish_reason` 은 도구 호출 응답(`tool_calls`)과 일반 응답
 | 그 밖 | `UNKNOWN` |
 
 매핑은 SDK enum 이 아니라 와이어 문자열 위의 순수 함수다 — SDK 버전이 모델링하지 않는 값이 와도 던지지 않는다.
-`status` 가 없는 게이트웨이 응답은 실패가 아니라 완료로 관대하게 읽는다. `incomplete` 두 갈래는 실제 응답으로 확인되지
-않았다(§12).
+`status` 가 없는 게이트웨이 응답은 실패가 아니라 완료로 관대하게 읽는다. `incomplete` 의 `content_filter` 갈래는 실제
+응답으로 확인되지 않았다(§12).
 
 ### 6.5 reasoning item 이 없는 응답, `encrypted_content` 가 없는 item
 
@@ -403,8 +400,10 @@ reasoning item 은 매 응답에 나오지 않는다 — 모델이 추론할 때
 분류된 예외로 바꾸는 것이므로, 깨진 오류 객체가 도중에 `OpenAIInvalidDataException` 을 내어 provider 의 실패를 우리 것으로
 바꿔치기해서는 안 된다.
 
-종료 이벤트 없이 깨끗하게 끝난 스트림은 빈 성공 응답이 된다. 드레인 뒤에 aggregator 를 닫는 것이 닫히지 않은 aggregator 가
-매핑 없이 빠져나가는 것을 막는데, 그 결과가 이것이다. 이것은 Chat 과 **패리티**다 — `finish_reason` 없는 Chat 스트림도 같다.
+종료 이벤트 없이 깨끗하게 끝난 스트림은, 취소 토큰이 서지 않았으면 빈 성공 응답이 된다. 드레인 뒤에 aggregator 를 닫는 것이
+닫히지 않은 aggregator 가 매핑 없이 빠져나가는 것을 막는데, 그 결과가 이것이다. 이것은 Chat 과 **패리티**다 — `finish_reason`
+없는 Chat 스트림도 같다. 토큰이 섰으면 취소다. 종료 이벤트 뒤의 전송 실패는 답을 바꾸지 않는다. 분류 규칙은
+[`cancellation.md`](cancellation.md) §4.1 이다.
 
 ### 7.2 재시도 분류 — 기본은 Chat 패리티, 요청 내용 계열만 terminal
 
@@ -429,14 +428,14 @@ reasoning item 은 매 응답에 나오지 않는다 — 모델이 추론할 때
 
 | 보존 동작 | 두 엔드포인트에서 살아남는 이유 |
 |---|---|
-| **1.** 호출의 abort 객체가 abort 레버이고(그 호출의 전송만 끊는다), `onCancel` 은 스트림을 열기 **전에** 등록하며, 이미 취소된 호출은 연결 전에 빠른 경로로 끝난다 | 빠른 경로는 무엇도 열기 전인 `sendMessageStreaming` 첫머리에 그대로 있다. abort 객체는 `exchangeFor` 아래가 아니라 클라이언트가 열고, `onCancel(abort::abort)` 는 `openStream` **앞**에 있으며, 핸들의 `close()` 는 소비 스레드가 `consumeAndClose` 에서 한 번 부른다 — 어느 엔드포인트든 같은 코드다([`cancellation.md`](cancellation.md) §4.1) |
-| **2.** 취소 가능한 비스트리밍 호출은 스트리밍 경로로 우회하고 chunk 는 버리며 usage 는 여전히 받는다 | 우회는 `sendMessage(SystemPromptParts, …, LlmCancellation)` 에서 `cancellation.isSupported()` 로 결정되고, 엔드포인트 선택(`exchangeFor`)은 그 아래에서 일어난다. 엔드포인트와 무관하다 |
+| **1.** 취소 — 이미 취소된 호출의 빠른 경로, 요청을 보내기 **전에** 하는 `onCancel` 등록, abort 레버(레버의 규칙은 [`cancellation.md`](cancellation.md) §4.1) | 빠른 경로는 무엇도 열기 전인 `sendMessageStreaming` 첫머리에 그대로 있다. abort 객체는 `exchangeFor` 아래가 아니라 클라이언트가 열고, `onCancel(abort::abort)` 는 `openStream` **앞**에 있으며, 핸들의 `close()` 는 소비 스레드가 `consumeAndClose` 에서 한 번 부른다 — 어느 엔드포인트든 같은 코드다 |
+| **2.** 취소 가능한 비스트리밍 호출은 스트리밍 경로로 우회한다(규칙은 [`cancellation.md`](cancellation.md) §4.2) | 우회는 `sendMessage(SystemPromptParts, …, LlmCancellation)` 에서 `cancellation.isSupported()` 로 결정되고, 엔드포인트 선택(`exchangeFor`)은 그 아래에서 일어난다. 엔드포인트와 무관하다 |
 | **3.** `SseException` 은 HTTP 200 이 아니라 payload 로 분류한다 | exchange 에 catch 가 없어 SDK 가 실제로 던진 실패는 매퍼가 불리는 유일한 곳인 클라이언트 연쇄에 닿는다. Responses provider 오류는 애초에 SDK 예외가 아니므로 §7.1 이 매퍼가 만들었을 예외를 try 안에서 던진다 |
 | **4.** 요청 단위 timeout 은 `RequestOptions` 로 싣고, 설정이 없으면 `null` 을 돌려 SDK 단일 인자 오버로드를 유지한다 | `perRequestOptions` 는 클라이언트에 남고, 두 exchange 가 같은 `options == null ? svc.x(p) : svc.x(p, o)` 한 줄을 갖는다 |
 
-이 네 동작의 성립은 코드와 그 테스트로 확인한 것이지 라이브 호출로 실측한 것이 아니다 — 특히 3 은 스트림 도중의 서버 실패가
-필요하다. 백로그 [`RD-9`](../../backlog/reasoning-delta-stream-open-items.md) 가 그 사실을 열어 둔다(그 항목은 1 의 빠른
-경로를 따로 세어 다섯으로 적는다). 취소 설계 자체는 [`cancellation.md`](cancellation.md) 다.
+취소 동작(1)은 로컬 전송 위에서 실측되었고, 네 동작 모두 라이브 API 로는 실측되지 않았다 — 특히 3 은 스트림 도중의 서버
+실패가 필요하다. 백로그 [`RD-9`](../../backlog/reasoning-delta-stream-open-items.md) 가 그 사실을 열어 둔다. 취소 설계
+자체는 [`cancellation.md`](cancellation.md) 다.
 
 ---
 
@@ -468,16 +467,14 @@ reasoning item 은 매 응답에 나오지 않는다 — 모델이 추론할 때
   엔드포인트에서 통째로 빼고 trace 왕복을 잃는다. 모델 단위 레버는 이 플래그뿐이다
 - **`supportsReasoningTraceRoundTrip` 에 겹치지 않는다.** 그 플래그는 측정된 사실 — 이 모델이 trace 를 되싣는다 — 을 뜻하고,
   게이트웨이는 두 사실을 독립으로 만족한다. 겹치면 선언된 행 하나가 운영자가 가를 수 없는 두 사실을 주장한다
-- **fail-open 값은 `true` 다.** summary 는 누군가 설정했을 때만 요청에 있으므로 보류는 fail-closed 가 된다. 그리고 이 플래그는
-  이 엔드포인트에서만 읽히는데, 이 엔드포인트에는 fail-open 값이 `false` 인 `supportsReasoningTraceRoundTrip` 이 참일 때만
-  들어오므로 설명되지 않은 모델에 대해서는 애초에 읽히지 않는다. 플래그의 정의와 `unknown()` 값은
-  [`model-capabilities.md`](model-capabilities.md) 다
+- **fail-open 값은 `true` 다.** summary 는 누군가 설정했을 때만 요청에 있으므로 보류는 fail-closed 가 된다 — 호출자가
+  요청한 것은 보류하지 않는다. 이 플래그는 이 엔드포인트에서만 읽힌다. `AUTO` 에서는 trace 왕복이 참인 모델만 이리로 오지만,
+  `endpoint(RESPONSES)` 는 설명되지 않은 모델도 이리로 보내므로 그 모델에서도 이 값이 읽히고 summary 가 실린다. 같은
+  조합에서 `include` 를 싣지 않는 것(§4.2)과 반대 결론인 것은 같은 규칙에서 나온다 — `include` 는 아무도 요청하지 않은
+  것이다. 플래그의 정의와 `unknown()` 값은 [`model-capabilities.md`](model-capabilities.md) 다
 
-**전달.** 매퍼는 `response.reasoning_summary_text.delta` 와 `response.reasoning_text.delta` **두 계열 모두**를 하나의 게이트
-아래 `REASONING_DELTA` 로 흘린다. 원문 계열을 빼면 summary 대신 원문을 내는 모델에서, 추론을 보겠다고 요청한 배포가 아무것도 보지
-못한다. 게이트는 델타의 도착이 아니라 이 요청이 summary 를 요청했는지(위 해석의 답)다 — `baseUrl` 뒤의 호환 게이트웨이는 요청 없이
-summary 이벤트를 보낼 수 있고, 아무것도 설정하지 않은 배포는 달라지는 것이 없어야 한다. 전달 게이트의 정본은
-[`streaming.md`](streaming.md) 다.
+**전달.** 매퍼는 두 delta 계열(`response.reasoning_summary_text.delta` · `response.reasoning_text.delta`)을 이 요청이 summary 를
+요청했을 때만 `REASONING_DELTA` 로 흘린다. 게이트 규칙은 [`streaming.md`](streaming.md) §5.3 이다.
 
 **Chat 으로 라우팅된 모델.** Chat Completions 에는 `reasoning.summary` 파라미터도 summary 이벤트도 없다. `reasoningSummary` 가
 설정되었는데 요청이 Chat 으로 가면, 운영자에게 키가 아무 데도 닿지 않는다는 것을 알릴 곳이 달리 없으므로 클라이언트가 한 번
@@ -496,8 +493,7 @@ rung 집합, `temperature` 값 거부 — 은 내장 표의 근거이므로 [`mo
 | 무엇 | 결과 | 측정 |
 |---|---|---|
 | `/v1/responses` 가 도구와 reasoning 을 한 요청에 받는가 | 받는다(200) — `gpt-5-nano`, `o4-mini`, `o3-mini`, `o3`, `o1`, `gpt-5.6-terra` | 2026-09-09 |
-| 같은 도구 요청을 Chat Completions 로 강제하면 | `gpt-5.6-terra` 에 `responsesApiEnabled(false)` 로 Chat 을 강제하고 `temperature` 도 `reasoning_effort` 도 없이 도구만 실은 요청이 **HTTP 400** — *"Function tools with reasoning_effort are not supported for gpt-5.6-terra in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."* 기본 설정(Responses 로 라우팅)의 같은 요청은 수용. 파라미터를 바꾸는 것이 아니라 **라우팅이 수정이다** | 2026-09-10 |
-| Chat Completions 로 강제한 `gpt-5.6-terra` 에 `reasoning_effort: "none"` 을 실으면 | **200** — 도구 없이 한 번, 함수 도구 하나를 실어 한 번(`max_completion_tokens: 64`, `finish_reason: stop`, `reasoning_tokens: 0`). 윗줄의 오류 본문이 말한 출구가 실제로 열려 있다. `low` · `medium` · `high` 는 도구 없이는 200, 함수 도구 하나와 함께는 셋 다 윗줄과 같은 문구의 **400**(`param: reasoning_effort`) | 2026-10-05 |
+| 같은 도구 요청을 Chat Completions 로 강제하면 | trace 왕복 모델(`gpt-5.6-terra`)을 Chat Completions 로 강제하고 `temperature` 도 `reasoning_effort` 도 없이 도구만 실은 요청이 **HTTP 400** — *"Function tools with reasoning_effort are not supported for gpt-5.6-terra in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."* 같은 요청을 Responses 로 보내면 수용된다. 파라미터가 아니라 **라우팅이 수정이다**. Chat 에 강제한 trace 왕복 모델의 rung 별 결과는 [`model-capabilities.md`](model-capabilities.md) §6.3 | 2026-09-10 |
 | `store: false` 에서 `encrypted_content` 가 오는가 | 온다 | 2026-09-09 |
 | 되실은 reasoning item 을 서버가 소비하는가 | 온전한 item 은 수용, `encrypted_content` 의 40자를 덮어쓴 대조군은 400(*"could not be verified"*) — 수용은 무시가 아니라 검증된 소비다. 손상 대조군은 `o4-mini` · `gpt-5.6-terra` 에서만 돌렸고, 이것이 모델별이 아닌 플랫폼 수준 검사라는 해석은 추론이다 | 2026-09-09 · 2026-09-10 |
 | reasoning item 을 빼고 다시 보내면 | 200 — item 은 요청의 개선이지 전제조건이 아니다. 그래서 trace 왕복을 켜도, 되던 요청이 item 부족으로 실패하지 않는다 | 2026-09-09 |
@@ -549,7 +545,6 @@ rung 집합, `temperature` 값 거부 — 은 내장 표의 근거이므로 [`mo
 - **`getProviderName()` 을 요청 안에서 두 번 읽지 않는다.** 한 번 해석해 요청 팩토리와 exchange 에 함께 넘긴다
 - **필수 필드를 채우려고 값을 지어내지 않는다** — item `id`, `strict` 의 `JsonNull`, 서버가 배정하는 `status` 모두
 - **`strict` 를 `true` 로 바꾸지 않는다** — 그것은 이 경로의 부속 변경이 아니라 별도 결정이다(§12)
-- **도구 규칙을 없앤다고 `maySendEffort` 까지 빼지 않는다**
 - **`include(REASONING_ENCRYPTED_CONTENT)` 를 빼지 않는다.** 한 번의 200 은 계약이 아니다
 - **스트리밍 경로에서 도구 인자와 텍스트를 변환기로 다시 읽지 않는다.** 그 둘의 권위는 `ChunkAggregator` 다
 - **`response.output_text.done` 을 텍스트로 읽지 않는다.** 텍스트가 두 번 센다
@@ -565,13 +560,11 @@ rung 집합, `temperature` 값 거부 — 은 내장 표의 근거이므로 [`mo
 
 - **`response.reasoning_text.delta` 가 어느 서버에서도 관측되지 않았다** — 원문 계열 분기가 실제 이벤트 이름과 맞는지 모른다.
   이름이 틀려도 400 이 아니라 빈 채널이다. [`RD-7`](../../backlog/reasoning-delta-stream-open-items.md)
-- **`incomplete` stop reason 의 `content_filter` 갈래가 실제 응답으로 확인되지 않았다.** `max_output_tokens` 갈래는
-  2026-10-05 에 응답 본문과 스트림 종료 이벤트 두 경로에서 실측했다. [`RD-8`](../../backlog/reasoning-delta-stream-open-items.md)
-- **보존 동작(§7.3)은 코드로 확인했을 뿐 실측하지 않았다.** [`RD-9`](../../backlog/reasoning-delta-stream-open-items.md)
-- **엔드포인트는 설정 키이고**(`llm.openai.endpoint` · `aimon.llm.openai.endpoint`, 폐기 예정인 `responsesApiEnabled` 의 후신,
-  [`configuration-surface.md`](configuration-surface.md)), **그래서 `gpt-5.6-terra` 를 Chat 에 강제하는 조합이 운영자 경로에
-  있다.** 그 경로에서 도구 요청이 실측으로 통하는 길은 `reasoning_effort: none` 하나다(§9). effort 를 적지 않으면 400 이고,
-  `low` · `medium` · `high` 도 도구와 함께면 400 이다(2026-10-05). 클라이언트는 그 요청을 내보내기 전에 한 번 WARN 한다 — [`model-capabilities.md`](model-capabilities.md) §6.4 · §9
+- **`incomplete` stop reason 의 `content_filter` 갈래가 실제 응답으로 확인되지 않았다.** 서버가 자기 출력을 거부해야 나오는
+  값이라 요청으로 유발할 수 없다. `max_output_tokens` 갈래는 블로킹 응답과 스트림 종료 이벤트 두 경로에서 실측되었다.
+  [`RD-8`](../../backlog/reasoning-delta-stream-open-items.md)
+- **보존 동작(§7.3)은 라이브 API 로 실측되지 않았다.** 취소 동작(1)만 로컬 전송 위에서 실측되었다.
+  [`RD-9`](../../backlog/reasoning-delta-stream-open-items.md)
 
 등록되지 않은 것.
 
@@ -582,8 +575,8 @@ rung 집합, `temperature` 값 거부 — 은 내장 표의 근거이므로 [`mo
 - **terminal/transient 분할은 관측이 아니라 `ResponseError.Code` enum 이름에서 추론했다** — 기본 갈래가 패리티라 틀렸을 때의
   피해는 이름이 불린 코드의 재시도 상실로 한정된다
 - **`store: true` / `previous_response_id` 대안은 측정하지 않았다** — 요청을 줄일 수 있지만 구조와 보관 근거로 기각했다
-- **종료 이벤트 없이 끝난 스트림이 조용한 빈 성공이 된다** — Chat 과 패리티인 현재 동작이고, 강화하면 두 엔드포인트가 함께
-  바뀐다
+- **취소 토큰이 서지 않은 채 종료 이벤트 없이 끝난 스트림이 조용한 빈 성공이 된다** — Chat 과 패리티인 현재 동작이고, 강화하면 두
+  엔드포인트가 함께 바뀐다
 
 ---
 
@@ -622,6 +615,5 @@ rung 집합, `temperature` 값 거부 — 은 내장 표의 근거이므로 [`mo
 - [`multimodal-content.md`](multimodal-content.md) — 콘텐츠 블록과 문서 거부 규칙
 - [`configuration-surface.md`](configuration-surface.md) — `reasoningSummary` 키와 네임스페이스
 - [`../../backlog/reasoning-delta-stream-open-items.md`](../../backlog/reasoning-delta-stream-open-items.md) — RD-7 · RD-8 · RD-9
-- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — L-2
 - [LLM Provider 개발 가이드](../../features/llm/llm-provider-development-guide.md) — provider 가 슬롯을 채우고 읽는 방법
 - [`.claude/rules/llm-provider.md`](../../../.claude/rules/llm-provider.md) — provider SDK 타입 비노출 규칙
