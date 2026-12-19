@@ -3,8 +3,8 @@
 [`design/agent-execution/interrupt.md`](../design/agent-execution/interrupt.md) 가 `IMPLEMENTED` 로
 닫힌 뒤에도 남은 항목들이다. **열림/닫힘의 정본은 이 문서다** — 설계 문서 §14 는 왜 미뤘는지의 근거를
 갖고, 무엇이 아직 열려 있는지는 여기가 말한다 ([`README.md`](README.md) 규칙 하나). 6~9번은 LLM 취소의
-abort/close 분리 설계([`design/llm/cancellation-abort-close-design.md`](../design/llm/cancellation-abort-close-design.md)
-§10, 2026-10-20)가 "정하지 않고 적어 둔" 질문 중 이 변경 밖에까지 결과가 미치는 넷이다 — 신호가 LLM 호출에 닿는
+abort/close 분리 설계(`design/llm/cancellation-abort-close-design.md` §10, 2026-10-20 — 지금은 삭제되었고 원문은
+`git show 05b4e424:docs/design/llm/cancellation-abort-close-design.md`)가 "정하지 않고 적어 둔" 질문 중 이 변경 밖에까지 결과가 미치는 넷이다 — 신호가 LLM 호출에 닿는
 경로는 [`design/llm/cancellation.md`](../design/llm/cancellation.md) 가 정본이고, 그 문서 §11 이 여기를 가리킨다.
 
 줄 번호는 **마지막 확인 날짜와 함께** 적는다. 드리프트하므로 그 날짜 이후의 인용은 다시 세어야 한다.
@@ -565,7 +565,7 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 한다.
 
 **어디** *(2026-10-20 확인)* — `modules/aimon-llm-openai/.../OpenAIAbortableHttpClient.java` 클래스 javadoc,
-[`design/llm/cancellation-abort-close-design.md`](../design/llm/cancellation-abort-close-design.md) §2.1 · §3.2 · §10 1번.
+[`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.7 (b) · §9.
 
 **언제 다시 볼까** — openai-java 를 올릴 때마다 `openai-java-client-okhttp` 의 `OkHttpClient.kt` 에서
 `Response.toHttpResponse()` 의 `close()` 가 여전히 `body!!.close()` 인지 본다. 아니게 되는 날 자체 전송을 지운다.
@@ -584,8 +584,7 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 맥락이 없어 어느 호출의 취소인지 모르고, 클라이언트 전체를 깨우면 다른 호출의 `Retry-After` 대기까지 짧아진다.
 드물다(실패한 시도 뒤에만) — 그래서 받아들였다.
 
-**어디** *(2026-10-20 확인)* — [`design/llm/cancellation.md`](../design/llm/cancellation.md) §4.4,
-설계 기록 §4.3 · §10 2번.
+**어디** *(2026-10-20 확인)* — [`design/llm/cancellation.md`](../design/llm/cancellation.md) §4.4.
 
 **언제 다시 볼까** — 운영에서 취소 뒤 수 초의 지연이 `Retry-After` 대기와 겹쳐 관측될 때.
 
@@ -603,8 +602,7 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 것이 아니다 — `LlmCancellation.none()` 으로 부른 비취소 호출도 이 전송을 지나므로, 이 모듈의 설정에서 SDK 어댑터와
 동작이 같을 뿐 같은 코드는 아니고, 어댑터에 들어오는 수정을 SDK 업그레이드로 물려받지도 못한다.
 
-**어디** *(2026-10-20 확인)* — `OpenAIAbortableHttpClient` 클래스 javadoc, 설계 기록 §5.1 · §10 4번,
-[`design/llm/cancellation.md`](../design/llm/cancellation.md) §4.4.
+**어디** *(2026-10-20 확인)* — `OpenAIAbortableHttpClient` 클래스 javadoc, [`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.4 · §4.7 (e).
 
 **언제 다시 볼까** — `OpenAIConfig` 에 Azure 설정이 들어오거나 `baseUrl` 이 Azure 를 가리키는 배포가 생길 때.
 그리고 openai-java 를 올릴 때마다 — `openai-java-client-okhttp` 의 `OkHttpClient.kt` 를 이 전송과 다시 대조한다
@@ -625,7 +623,7 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 §4.3 이 라우팅 경로에 이미 받아들인 것이고, 그것을 취소 없는 전송 실패로 넓힌 것이 이 결정이다.
 
 **어디** *(2026-10-20 확인)* — `OpenAIStreamingMapper.consume`, [`design/llm/cancellation.md`](../design/llm/cancellation.md)
-§4.1, 설계 기록 §4.1 · §10 7번 · §11.2.
+§4.1.
 
 **언제 다시 볼까** — 취소되지 않은 호출에서 usage 가 빈 응답이 운영에서 관측되고 그것이 과금 정합성 문제로 번질
 때. 그때 바꾸는 것은 `OpenAIStreamingMapper` 의 terminal 판정 한 줄과 `cancellation.md` §4.1 의 Chat 문단이다.

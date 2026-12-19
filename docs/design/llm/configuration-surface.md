@@ -2,7 +2,8 @@
 
 > Status: **IMPLEMENTED** — LLM 노브는 세 설정 표면(CLI yaml · 스타터 프로퍼티 · 에이전트 frontmatter)에서
 > 닿는다. 들어가 있는 것: 네임스페이스 규칙과 그 규칙으로 배치한 키, 두 표면이 함께 쓰는 능력 선언 번역기,
-> 표면별 바인딩 타입과 검증, 두 표면의 전달 코드를 한 계약으로 확인하는 바인딩 왕복 가드. 남은 것은 §11.
+> 표면별 바인딩 타입과 검증, 출하 설정이 클라이언트 기본값을 고정하지 않는 규칙, 두 표면의 전달 코드를 한 계약으로
+> 확인하는 바인딩 왕복 가드. 남은 것은 §11.
 >
 > 적용 대상: `aimon-core` — `at.aimon.core.llm.capability`(`ModelCapabilityDeclaration`,
 > `InMemoryModelCapabilityRegistry.withDefaultsExtendedBy`), `at.aimon.core.agent.definition.parser`
@@ -94,7 +95,7 @@ llm:
     thinkingMode: auto
     thinkingDisplay: summarized
     replayThinkingBlocks: true
-    temperature: 0.3                      # 샘플링 기본값 — 이 블록에는 이것 하나다 (§3.3)
+    temperature: 0.3                      # 범위만 검사하고 요청에 싣지 않는다 — WARN (§3.3)
   openai:                                 # 벤더 — openai 분기만 읽는다 (provider 가 anthropic 이면 거절된다, §6.3)
     reasoningSummary: auto
     endpoint: auto                        # auto | chat-completions | responses (§3.2 표)
@@ -166,7 +167,7 @@ CLI 의 `default-config.yaml` 은 `reasoningEffort` 와 `acceptedReasoningEffort
 
 | 키 가족 | CLI | 스타터 | frontmatter | 판정 | 이유 |
 |---|---|---|---|---|---|
-| 모델 능력 선언(잎 아홉) | `llm.modelCapabilities.<model>.*` | `aimon.llm.model-capabilities.<model>.*` | — | **공유** | 이름이 provider 중립 SPI(`at.aimon.core.llm.capability`)의 것이고, "이 모델의 요청 표면이 무엇을 받는가" 는 벤더가 바뀌어도 같은 물음이다. OpenAI · Anthropic 두 클라이언트가 같은 번역기로 읽는다. `thinkingDialect` · `supportsReasoningSummary` · `supportsThinkingBlockBinding`(2026-11-10) 도 이 가족의 잎이다 |
+| 모델 능력 선언(잎 아홉) | `llm.modelCapabilities.<model>.*` | `aimon.llm.model-capabilities.<model>.*` | — | **공유** | 이름이 provider 중립 SPI(`at.aimon.core.llm.capability`)의 것이고, "이 모델의 요청 표면이 무엇을 받는가" 는 벤더가 바뀌어도 같은 물음이다. OpenAI · Anthropic 두 클라이언트가 같은 번역기로 읽는다. `thinkingDialect` · `supportsReasoningSummary` · `supportsThinkingBlockBinding` 도 이 가족의 잎이다 |
 | `reasoningEffort` | `llm.reasoningEffort` | `aimon.llm.reasoning-effort` | `model.reasoningEffort` | **공유** | 이름이 중립 SPI 타입 `ReasoningEffort` 의 것이고, OpenAI 의 rung 과 Anthropic 의 예산 · effort 는 한 의도를 두 가지로 옮긴 것이다. 두 분기가 모두 적용한다 |
 | `thinkingMode` | `llm.anthropic.thinkingMode` | `aimon.llm.anthropic.thinking-mode` | — | **벤더** | 이름 — "thinking" 은 Anthropic 의 현상 어휘이고(이 저장소의 중립 명사는 `ReasoningEffort` · `ReasoningTrace`), 값 `EXTENDED` · `ADAPTIVE` 는 Anthropic 와이어 모양의 이름이다 |
 | `thinkingBudgetTokens` | `llm.anthropic.thinkingBudgetTokens` | `aimon.llm.anthropic.thinking-budget-tokens` | — | **벤더** | 이름 — `budget_tokens` 는 Anthropic 요청 본문의 필드다. 뜻 — 다른 벤더는 생각의 양을 토큰 수로 말하지 않는다 |
@@ -186,33 +187,38 @@ aimon.llm.anthropic.replay-thinking-blocks                                 # 한
 ```
 
 앞의 것은 모델이 무엇인가를, 뒤의 것은 이 배포가 무엇을 원하는가를 말한다. 같은 이유로 `thinking*` 키와 `thinkingDialect`
-능력 키는 다른 가족이다 — 앞의 것은 벤더 서브트리에, 뒤의 것은 다섯 플래그의 검증 · 우선순위 · 대소문자 규칙을 물려받는
+능력 키는 다른 가족이다 — 앞의 것은 벤더 서브트리에, 뒤의 것은 아홉 잎의 검증 · 우선순위 · 대소문자 규칙을 물려받는
 공유 맵에 산다. 스위치의 의미는 [`reasoning-traces.md`](reasoning-traces.md) 가 가진다.
 
 추론 스트림을 켜는 중립 우산 키는 두지 않고, 스트림 노브는 frontmatter 에 두지 않는다 — 그 판단은
 [`streaming.md`](streaming.md) 가 가진다.
 
-### 3.3 샘플링 기본값 — 벤더의 클라이언트가 자기 설정에서 싣는 것만 키가 된다
+### 3.3 샘플링 기본값 — 벤더 config 에 필드가 있는 값만 키가 된다
 
 샘플링 기본값은 §3.1 의 **둘째 검사**(뜻)로 벤더 서브트리에 내려간 첫 키 가족이다. 이름(`temperature`)은 중립이지만
 같은 숫자가 한 벤더에서는 유효하고 다른 벤더에서는 아니며, 한 벤더에는 대응물이 없는 파라미터가 있다.
 
-**블록마다 키가 다르다. 기준은 "그 벤더의 클라이언트가 자기 config 에서 읽어 요청에 싣는 값인가" 다.**
+**블록마다 키가 다르다. 기준은 "그 벤더의 config 에 대응하는 필드가 있는 값인가" 다.**
 
 | 파라미터 | `llm.openai` / `aimon.llm.openai` | `llm.anthropic` / `aimon.llm.anthropic` |
 |---|---|---|
-| `temperature` | 키 있음 — `OpenAIConfig.temperature`, `0.0`–`2.0` | 키 있음 — `AnthropicConfig.temperature`, `0.0`–`1.0` |
-| `topP` | 키 있음 — `OpenAIConfig.topP`, `0.0`–`1.0` | **키 없음** — `AnthropicConfig` 에 필드가 없고, 클라이언트는 `top_p` 를 요청의 `LlmModel` 에서만 읽는다 |
+| `temperature` | 키 있음 — `OpenAIConfig.temperature`, `0.0`–`2.0` | 키 있음 — `AnthropicConfig.temperature`, `0.0`–`1.0`. 범위 검사 후 요청에 싣지 않고 WARN 한다(아래) |
+| `topP` | 키 있음 — `OpenAIConfig.topP`, `0.0`–`1.0` | **키 없음** — `AnthropicConfig` 에 필드가 없다. 요청의 `LlmModel` 이 실은 `top_p` 도 Anthropic 클라이언트는 보내지 않는다 |
 | `presencePenalty` · `frequencyPenalty` | 키 있음 — `-2.0`–`2.0`. Responses 엔드포인트에는 자리가 없어 보고 후 생략된다 | **키 없음** — Anthropic API 에 대응 파라미터가 없다 |
 
+**`llm.anthropic.temperature` 는 §3.1 원칙의 명시적 예외다 — 받아서 검증하고, 보내지 않으며, 그 사실을 WARN 한다.**
+Anthropic 클라이언트가 쓰는 API 버전 2026-10-21 은 모든 모델에서 샘플링 파라미터를 400 으로 거절하므로, 클라이언트는 이
+키의 값도 요청의 `LlmModel` 이 실은 값도 와이어에 싣지 않고, 값이 있으면 값과 모델마다 한 번 WARN 한다
+([`request-parameters.md`](request-parameters.md) §3.4). 키는 남긴다 — 설정 출처를 거절하면 이미 그 값을 적은 배포가
+샘플링 변경 하나로 기동 실패가 된다. 범위 검사는 여전히 `AnthropicConfig` 생성자가 하고 표면은 그 거절에 키 경로를
+얹는다(§6.1). "설정했는데 읽히지 않는" 키와 다른 점은 그 사실을 운영자에게 말한다는 것 하나다.
+
 - **없는 키는 모르는 키다.** `llm.anthropic.topP` 는 CLI 에서 Jackson 이, 스타터에서 strict 서브트리(§6.7)가 거절한다.
-  받아 놓고 아무 요청에도 싣지 않는 키를 두면 이 표면이 금지하는 "설정했는데 읽히지 않는" 키가 된다
-- **Anthropic 의 `topP` 기본값은 키를 더하는 일이 아니라 클라이언트를 바꾸는 일이다.** `AnthropicConfig` 에 필드를
-  더하고 `applySamplingParameters` 가 그것으로 물러서게 해야 하며, thinking 과 함께일 때의 `[0.95, 1.0]` 창
-  ([`request-parameters.md`](request-parameters.md) §3.4)이 배포 기본값에도 걸린다. 요구가 없어 하지 않았다
+  위의 예외를 새 키로 넓히지 않는다 — 받아 놓고 아무 요청에도 싣지 않는 키를 새로 두면 이 표면이 금지하는 "설정했는데
+  읽히지 않는" 키가 된다
 - **우선순위는 표면이 정하지 않는다.** 표면은 벤더 config 를 채울 뿐이고, "요청의 `LlmModel` 먼저, 그다음 클라이언트
-  설정, 그 뒤는 없다" 는 클라이언트의 규칙이다([`request-parameters.md`](request-parameters.md) §2.1). 그래서 이 키는
-  에이전트 정의의 `model.temperature` 를 **덮지 않고**, 정의가 값을 적지 않은 요청에만 실린다
+  설정, 그 뒤는 없다" 는 클라이언트의 규칙이다([`request-parameters.md`](request-parameters.md) §2.1). 그래서 OpenAI 블록의
+  키는 에이전트 정의의 `model.temperature` 를 **덮지 않고**, 정의가 값을 적지 않은 요청에만 실린다
 - **범위도 표면이 적지 않는다.** 각 벤더 config 의 생성자가 자기 범위를 알고, 표면은 그 거절에 키 경로를 얹는다(§6.1)
 
 ---
@@ -240,8 +246,8 @@ aimon.llm.anthropic.replay-thinking-blocks                                 # 한
   않는다. 앞세우는 코어 API 를 열면 같은 prefix 의 제자리 교체가 지키던 보호가 깨진다
 - 필요가 작다 — 게이트웨이의 배포 이름은 가족이 아니라 개별 이름이다
 
-대가는 게이트웨이가 가족 전체를 개명하면 이름을 하나씩 적어야 한다는 것이다. 설정 쪽에 prefix 를 여는 일은
-L-4 가 가진다.
+대가는 게이트웨이가 가족 전체를 개명하면 이름을 하나씩 적어야 한다는 것이다. exact 는 순서에 의존하지 않으므로 이
+대가를 받아들이고 설정 쪽 prefix 는 열지 않는다.
 
 ### 4.2 부분 선언 — `unknown()` 위에 선언된 것만 얹는다
 
@@ -302,7 +308,7 @@ ladder 는 두 키 중 어느 것으로 적어도 적은 것이다. 같은 발�
 받는 rung 이 없는 모델은 `supportsReasoningEffort: false` 로 적는다. **중복 rung 은 조용히 접는다** — 반복된 rung 이
 하나와 다르게 읽힐 방법이 없다. 표면은 `List` 로 받고 선언으로 갈 때 집합이 된다.
 
-설정 키 `lowestReasoningEffort` 는 SPI 가 floor 를 읽기용으로 내놓지 않게 된 뒤에도 **개명하지 않는다.** 스타터는 이
+설정 키 `lowestReasoningEffort` 는 SPI 의 읽기 접근자(`acceptedReasoningEfforts()`)와 이름이 달라도 **개명하지 않는다.** 스타터는 이
 서브트리의 모르는 프로퍼티를 거절하므로(§6.7), 개명하면 그 키를 선언한 모든 배포의 기동이 실패한다. 키는 남고 형제 키가 생긴다.
 
 ### 4.5 공유 번역기 한 곳 — `ModelCapabilityDeclaration` 과 `withDefaultsExtendedBy`
@@ -359,7 +365,7 @@ provider 모듈의 테스트가 설정 경로가 실제로 쓰는 번역기를 �
 
 | 키 | CLI 필드 타입 | 스타터 필드 타입 |
 |---|---|---|
-| `modelCapabilities` 의 다섯 불리언 · `supportsReasoningSummary` · `supportsThinkingBlockBinding` | `Boolean` | `Boolean` |
+| `modelCapabilities` 의 `supports*` 불리언 여섯 | `Boolean` | `Boolean` |
 | `lowestReasoningEffort` · `acceptedReasoningEfforts` | `ReasoningEffort` · `List<ReasoningEffort>` | 같음 |
 | `thinkingDialect` | `ThinkingDialect` | `ThinkingDialect` |
 | `reasoningEffort` | `ReasoningEffort` | `ReasoningEffort` |
@@ -394,7 +400,7 @@ provider 모듈의 테스트가 설정 경로가 실제로 쓰는 번역기를 �
 메서드 반사는 시그니처를 해석하면서 거기 적힌 클래스를 로드하므로, 벤더 타입 접근자를 가진 프로퍼티 클래스는 그 벤더
 모듈이 없는 배포에서 `NoClassDefFoundError` 를 낸다. 스타터 바인더는 그 서브트리에 값이 쓰이는 순간에만 그 반사에
 닿고, 실패가 `Error` 라서 바인딩 예외로 포장되지도 않는다 — 가이드의 yaml 을 복사하고 의존성을 빠뜨린 운영자가 가장
-그럴듯한 도착자다. 필드를 `null` 로 검사하는 것은 클래스를 로드하지 않는다(2026-09-09 실측).
+그럴듯한 도착자다. 필드를 `null` 로 검사하는 것은 클래스를 로드하지 않는다(실측).
 
 불변식은 인스턴스가 아니라 규칙으로 붙들린다 — `AimonAutoConfigurationTest` 가 `AimonProperties` 와 모든 중첩 클래스의
 선언 메서드를 반사로 걸어 시그니처 타입을 패키지 허용 목록(`java.` · `at.aimon.core.` · `at.aimon.bootstrap.` ·
@@ -424,6 +430,23 @@ enum 선택자는 타입이 값을 싣는다. **`String` 선택자만 손으로 
 `aimon.llm.openai.reasoning-summary`(시그니처에 `compileOnly` 타입을 싣지 않으려고). `AimonConfigurationMetadataTest` 가 힌트
 블록의 집합을 정확히 이 넷으로 붙들고, 벤더 키의 힌트 값은 enum 의 `values()` 에서 파생한 기대값과 대조한다. 그래서
 enum 이 상수를 얻으면 힌트가 따라오지 않은 채 초록일 수 없다.
+
+### 5.5 표면은 클라이언트 기본값을 고정하지 않는다
+
+표면이 아무것도 적지 않으면 벤더 config 의 기본값이 그대로 산다(§5.1). 출하하는 설정도 이 규칙을 따른다 — 클라이언트가
+기본값을 가진 노브를 표면의 기본값으로 다시 적지 않는다.
+
+- **`timeout`.** CLI `default-config.yaml` 은 `llm.timeout` 을 주석으로만 보이고, 스타터 `AimonProperties.Llm.timeout` 의
+  필드 기본값은 `null` 이다. 두 조립 경로는 값이 있을 때만 벤더 config 에 복사하므로, 적지 않은 배포는 각 클라이언트의
+  기본값으로 돈다. 그 값과 이유는 [`cancellation.md`](cancellation.md) §7 이 가진다
+- **이유.** `timeout` 은 공유 키라 표면에 적힌 값은 두 provider 에 함께 걸린다. 표면이 숫자 하나를 고정하면, 클라이언트가
+  자기 기본 모델에 맞춰 잡은 기본값을 모든 배포에서 덮는다 — 기본 모델이 thinking 을 기본으로 해 긴 응답이 흔한 Anthropic
+  클라이언트의 기본값을 올려도, CLI 의 기본 경로와 모든 스타터 앱은 표면이 고정한 짧은 상한에 남는다. 표면의 기본값은
+  클라이언트 기본값의 두 번째 사본이고, 두 사본은 조용히 어긋난다
+- **`model` 도 같다.** 두 조립 경로는 모델 키가 있을 때만 복사한다 — Anthropic 의 클라이언트 기본 모델이 그렇게 산다
+  ([`model-name-resolution.md`](model-name-resolution.md) §4)
+- **출하 설정의 주석은 숫자 대신 뜻을 말한다** — 적지 않으면 클라이언트 기본값이고, 적은 값은 두 provider 에 걸리며, 스트리밍을
+  포함한 호출 전체에 시도마다 걸리는 상한이다
 
 ---
 
@@ -495,16 +518,15 @@ OpenAI 의 넷이 한 `build()` 를 지나고, Anthropic 의 `temperature` 는 �
 
 **`provider=none` 은 별개의 모양이 아니다.** 빈이 없는 `provider=none` 은 실행되는 배포가 아니라 기동 실패이고
 (`aimonUnresolvedLlmClient` — `LlmClient` 빈의 부재를 알 수 있는 유일한 자리, 곧 LLM 슬라이스의 빈 정의가 등록된 뒤),
-그 메시지가 권하는 처방(빈을 정의하라)을 따르면 위 문단의 배포가 된다. 그래서 "선언이 조용히 읽히지 않는" 모양은
-둘이 아니라 하나이고, 그 하나에 대한 답이 위의 결정이다(L-3).
-능력 선언은 두 벤더 분기가 모두 읽으므로 이 거절의 대상이 아니다.
+그 메시지가 권하는 처방(빈을 정의하라)을 따르면 위 문단의 배포가 된다. 그래서 "선언이 조용히 읽히지 않는" 모양은 둘이 아니라 하나이고,
+그 하나에 대한 답이 위의 결정이다. 능력 선언은 두 벤더 분기가 모두 읽으므로 이 거절의 대상이 아니다.
 
 ### 6.4 표면별 실패
 
 | 실패 | CLI | 스타터 | frontmatter |
 |---|---|---|---|
-| **모르는 잎 이름** | `ConfigurationException("Invalid configuration structure in: <file> (at <키>: <사유>)")`. 키와 Jackson 의 사유 첫 줄이 감싸는 문장에 실린다(L-5, 2026-10-05 닫힘) | **strict 서브트리 셋**(`aimon.llm.model-capabilities` · `aimon.llm.anthropic` · `aimon.llm.openai`) 아래에서는 Boot 의 `UnboundConfigurationPropertiesException` 이 적힌 키를 부르며 기동을 실패시킨다(§6.7). **그 밖은 조용하다** — `@ConfigurationProperties` 의 기본 `ignoreUnknownFields = true` 이고, `aimon.llm.reasoning-effor` 같은 `aimon.llm` 바로 아래 잎이 여기 든다(L-1). IDE 가 메타데이터로 모르는 잎을 표시하는 것이 그쪽에 남는 완화책이다 | `model:` 아래 모르는 키는 읽지 않는다 |
-| **enum 값 오류** | Jackson `InvalidFormatException` → 위와 같은 `ConfigurationException`(L-5) | 코어 enum 은 Boot 바인딩 실패가 프로퍼티와 변환을 부른다. vendor `String` 은 fold 가 프로퍼티와 허용 철자 전부를 부르는 `IllegalStateException` | `model.reasoningEffort` 는 키와 허용 값을 부르는 `AgentDefinitionParseException` |
+| **모르는 잎 이름** | `ConfigurationException("Invalid configuration structure in: <file> (at <키>: <사유>)")`. 키와 Jackson 의 사유 첫 줄이 감싸는 문장에 실린다 | **strict 서브트리 셋**(`aimon.llm.model-capabilities` · `aimon.llm.anthropic` · `aimon.llm.openai`) 아래에서는 Boot 의 `UnboundConfigurationPropertiesException` 이 적힌 키를 부르며 기동을 실패시킨다(§6.7). **그 밖은 조용하다** — `@ConfigurationProperties` 의 기본 `ignoreUnknownFields = true` 이고, `aimon.llm.reasoning-effor` 같은 `aimon.llm` 바로 아래 잎이 여기 든다(L-1). IDE 가 메타데이터로 모르는 잎을 표시하는 것이 그쪽에 남는 완화책이다 | `model:` 아래 모르는 키는 읽지 않는다 |
+| **enum 값 오류** | Jackson `InvalidFormatException` → 위와 같은 `ConfigurationException` | 코어 enum 은 Boot 바인딩 실패가 프로퍼티와 변환을 부른다. vendor `String` 은 fold 가 프로퍼티와 허용 철자 전부를 부르는 `IllegalStateException` | `model.reasoningEffort` 는 키와 허용 값을 부르는 `AgentDefinitionParseException` |
 | **의미 오류** — 아무것도 선언하지 않음 · 본문이 빔 · 빈/공백 이름 · 대소문자만 다른 중복 · 두 ladder 키 · 빈 ladder | 코어 거절을 키 경로와 재던짐(§6.1) | 같음, `afterPropertiesSet` 시점 | — |
 | **예산 규칙 위반** | `llm.anthropic.thinkingBudgetTokens` 를 부르며 실패 | `aimon.llm.anthropic.thinking-budget-tokens` 를 부르며 실패 | — |
 | **샘플링 기본값이 그 벤더의 범위 밖** | 그 키를 부르며 실패 — ``Invalid `llm.anthropic.temperature` in the LLM config: Temperature must be between 0.0 and 1.0`` | 그 프로퍼티와 값을 부르며 실패 — `aimon.llm.anthropic.temperature=1.5 is invalid: …`. vendor 키이므로 슬라이스의 빈 생성 시점이다(§6.2) | `model.temperature` 는 `LlmModel` 의 합집합 범위(`0.0`–`2.0`)로만 거절되고, 그 안에서 벤더 범위를 벗어난 값은 클라이언트가 요청 시점에 보고한다 |
@@ -518,7 +540,7 @@ OpenAI 의 넷이 한 `build()` 를 지나고, Anthropic 의 `temperature` 는 �
 ### 6.5 스타터 맵 키 — 대괄호와 대소문자
 
 Spring Boot 바인더는 맵 키의 대소문자를 **보존**하고, 대괄호 없이 점이 들어간 이름으로는 항목을 **만들지 않으며**, 잎이
-하나도 바인딩되지 않은 항목도 만들지 않는다(Spring Boot 3.5.x, 2026-09-09 실측). 그래서:
+하나도 바인딩되지 않은 항목도 만들지 않는다(Spring Boot 3.5.x 에서 실측). 그래서:
 
 - 점이 있는 모델 이름은 대괄호 표기(`"[name.with.dot]"`)가 **필수**다 — 대괄호가 없으면 바인더는 항목을 만들지 않고, 남은
   줄이 strict 서브트리의 unbound 원소가 되어 기동이 그 줄을 부르며 실패한다(§6.7)
@@ -537,7 +559,7 @@ YAML 1.1 은 인용하지 않은 `off` 를 불리언으로 읽는다. `off` 는 
 - **스타터** 는 바인더가 불리언을 문자열 `"false"` 로 바꾼 뒤에야 fold 를 보므로 원래 스칼라가 없다. `"false"` 를 `OFF` 로
   짐작하지 않고 거절하며, 값이 `true`/`false` 이면 `thinking-mode: "off"` 로 인용하라는 문장을 덧붙인다
 
-(jackson-dataformat-yaml 2.18.2 · snakeyaml 2.5, 2026-09-09 실측) 이 비대칭은 없애지 않고 문서화한다. 전용 deserializer 는 이
+(jackson-dataformat-yaml 2.18.2 · snakeyaml 2.5 에서 실측) 이 비대칭은 없애지 않고 문서화한다. 전용 deserializer 는 이
 키 하나에만 있다 — `ReasoningEffort` · `ThinkingDialect` · `thinkingDisplay` · `reasoningSummary` 의 어떤 철자도 YAML 의 불리언 ·
 null 리졸버와 부딪히지 않고, 대소문자는 매퍼 기능이 덮는다.
 
@@ -616,7 +638,7 @@ null 리졸버와 부딪히지 않고, 대소문자는 매퍼 기능이 덮는�
   계약이 남는 것이 없다. 바인더 고리는 키마다 손으로 쓴 테스트가 덮고, 그 일반화는 L-14 다
 - **(3) 을 넣지 않는다.** 레지스트리 의미가 바인딩 테스트에 끌려 들어오고, 두 표면이 닿을 수 있는 끝점이 다른 메서드라 한
   계약이 두 사슬을 시험하게 된다. 선언에서 단언해야 두 서브클래스가 같은 사슬을 시험한다. 고리 (3) 도 손으로 쓴 전달이고,
-  그 가드는 코어 쪽 `ModelCapabilityDeclarationTest.everyDeclarableKeyReachesTheDescriptor` 다 — L-13
+  그 가드는 코어 쪽 `ModelCapabilityDeclarationTest.everyDeclarableKeyReachesTheDescriptor` 다
 
 ### 8.2 키와 값
 
@@ -636,7 +658,7 @@ null 리졸버와 부딪히지 않고, 대소문자는 매퍼 기능이 덮는�
 ### 8.3 도착의 단언
 
 **선언 전체의 `equals` 로 단언한다.** 한 단언이 셋을 말한다 — 키가 도착했다, **이** 값으로 도착했다, **다른 것은 도착하지
-않았다.** 여덟 줄이 거의 같은 전달은 복붙 실수를 부르는데, 틀린 getter 를 읽은 쪽은 키가 비어서, getter 하나가 세터 둘을
+않았다.** 아홉 줄이 거의 같은 전달은 복붙 실수를 부르는데, 틀린 getter 를 읽은 쪽은 키가 비어서, getter 하나가 세터 둘을
 먹인 쪽은 남는 필드 때문에 실패한다. 키별 `Optional` getter 를 읽지 않는 이유는 그 방식이 따로 낡을 수 있는 두 번째 이름
 대응을 필요로 하고, "다른 것은 도착하지 않았다" 를 잃고, 타입이 약속하지 않은 명명 관례에 기대기 때문이다 — `equals` 는
 타입이 약속한다.
@@ -752,6 +774,7 @@ null 리졸버와 부딪히지 않고, 대소문자는 매퍼 기능이 덮는�
 - 테스트 편의로 배포 모듈의 공개 표면을 넓히지 않는다
 - `AnthropicConfig` 빌드 경로에 설정 가능한 키를 더하면서 예산 키를 부르는 catch 를 그대로 두지 않는다
 - 한 표면의 표기로 다른 표면의 예시를 쓰지 않는다
+- 클라이언트가 기본값을 가진 노브를 출하 설정 · 프로퍼티 필드 기본값으로 고정하지 않는다(§5.5)
 
 ---
 
@@ -761,15 +784,8 @@ null 리졸버와 부딪히지 않고, 대소문자는 매퍼 기능이 덮는�
 
 - **L-1** — 스타터에서 모르는 잎 이름이 조용하다(CLI 와의 비대칭). strict 서브트리 셋은 닫혔고(§6.7), 남은 것은 어느
   서브트리에도 들지 않는 `aimon.llm` 바로 아래의 스칼라 잎이다
-- **L-2** — 두 절반(`responsesApiEnabled` · 샘플링 파라미터)이 모두 표면을 얻었다(2026-10-05). 샘플링 기본값은 §3.3 의
-  다섯 키다. 남은 것은 Anthropic 의 `topP` 기본값이고, 그것은 키가 아니라 클라이언트 변경이다(§3.3). `responsesApiEnabled` 에 붙어 있던
-  `gpt-5.6-terra` 를 Chat Completions 로 강제한 칸은 같은 날 쟀다([`model-capabilities.md`](model-capabilities.md) §6.3)
-- **L-3** — 애플리케이션 자체 `LlmClient` 빈 배포에서 `aimon.llm.*` 이 읽히지 않는 것은 거절하지 않기로 했다(§6.3).
-  항목이 따로 센 `provider=none` + 빈 없음은 실행되는 배포가 아니라 이미 기동 실패다
-- **L-4** — 설정에서 prefix 를 선언할 길을 열 것인가(코어 쪽이 순수 추가가 아니다)
-- ~~**L-5** — CLI 매핑 오류 메시지가 어느 키인지 말하지 않는다~~ — 2026-10-05 닫힘
-- ~~**L-8** — 선언이 내장 행을 가리면서 그 행의 플래그를 적지 않았을 때 알리지 않는다~~ — 2026-10-05 닫힘(기동 시 WARN, §4)
-- ~~**L-13** — 선언에서 기술자로 가는 세 번째 손 전달(고리 3)에 가드가 없다~~ — 2026-10-05 닫힘
+- **L-30** — Anthropic `topP` 의 배포 기본값. Anthropic 클라이언트는 어느 출처의 샘플링 값도 보내지 않으므로(§3.3) 이
+  항목이 전제한 "클라이언트가 그 값으로 물러서게 하는 변경" 은 보낼 곳이 없다
 - **L-14** — 바인더 고리(고리 1)는 키마다 손으로 확인된다. 지금의 아홉 키는 두 표면에서 전부 덮였고, 남은 것은 변환이
   필요한 타입의 다음 키다. 스타터에서 **이름**이 어긋나는 쪽은 §6.7 이 기동 실패로 만든다
 
@@ -803,7 +819,7 @@ null 리졸버와 부딪히지 않고, 대소문자는 매퍼 기능이 덮는�
 | `aimon-cli/…/cli/config/AnthropicProviderConfig.java` | 박싱 필드 · `isEmpty()` · `ThinkingModeDeserializer`(YAML `off`) |
 | `aimon-cli/…/cli/config/OpenAiProviderConfig.java` | `reasoningSummary` · `endpoint` · 박싱된 `responsesApiEnabled`(폐기 예정) · 샘플링 기본값 넷과 `isEmpty()` |
 | `aimon-cli/…/cli/factory/LlmClientFactory.java` | `declarationOf` · `registryFor` · 두 분기의 조립 메서드 · 좁은 catch 와 키 경로 · `requireAccepted`(샘플링 값 하나의 범위) · `refuseAnthropicBlock` / `refuseOpenAiBlock` |
-| `aimon-spring-boot-starter/…/autoconfigure/AimonProperties.java` | `LLM_*` 상수, `Llm` · `Llm.Anthropic` · `Llm.OpenAi` · `ModelCapabilityProperties` 필드 타입, `validateLlm` · `modelCapabilityRegistry` · `toDeclaration` |
+| `aimon-spring-boot-starter/…/autoconfigure/AimonProperties.java` | `LLM_*` 상수, `Llm` · `Llm.Anthropic` · `Llm.OpenAi` · `ModelCapabilityProperties` 필드 타입, `Llm.timeout` 의 `null` 기본값(§5.5), `validateLlm` · `modelCapabilityRegistry` · `toDeclaration` |
 | `aimon-spring-boot-starter/…/autoconfigure/AimonLlmAutoConfiguration.java` | 가드된 중첩 슬라이스, vendor fold 와 `off` 힌트, 예산 키 catch, 바깥 클래스의 두 거절과 `requireAccepted` |
 | `aimon-spring-boot-starter/src/main/resources/META-INF/additional-spring-configuration-metadata.json` | `String` 선택자 네 개의 값 힌트 |
 | `aimon-spring-boot-starter/src/test/…/AimonAutoConfigurationTest.java` | `noPropertiesSignatureNamesAVendorType` — 시그니처 패키지 허용 목록 |
@@ -817,7 +833,7 @@ null 리졸버와 부딪히지 않고, 대소문자는 매퍼 기능이 덮는�
 | `aimon-llm-capability-testkit/…/testkit/DeclarableKeys.java` · `ProbeValues.java` · `SurfaceWriter.java` · `ModelCapabilityBindingProbe.java` | 키 발견, 값 쌍 합성과 검사, 일방향 변환, 빈 선언 거절의 번역 |
 | `aimon-llm-capability-testkit/build.gradle.kts` | 미배포 · `api` 의존의 이유 |
 | `aimon-cli/src/test/…/cli/factory/ModelCapabilityConfigBindingTest.java` · `aimon-spring-boot-starter/src/test/…/AimonPropertiesBindingCoverageTest.java` | 표면 서브클래스 — 전달 호출과 운영자 키 경로 철자 |
-| `aimon-cli/src/main/resources/default-config.yaml` | 주석으로만 보이는 effort · ladder 키와 vendor 블록 |
+| `aimon-cli/src/main/resources/default-config.yaml` | 주석으로만 보이는 effort · ladder 키와 vendor 블록, 주석 처리된 `timeout` 과 그 뜻(§5.5) |
 
 ---
 
@@ -830,6 +846,7 @@ null 리졸버와 부딪히지 않고, 대소문자는 매퍼 기능이 덮는�
 - [`openai-responses-path.md`](openai-responses-path.md) — `reasoningSummary` 요청과 `endpoint`
 - [`streaming.md`](streaming.md) — 추론 스트림 노브와 중립 우산 키를 두지 않는 판단
 - [`model-name-resolution.md`](model-name-resolution.md) — 요청이 싣는 모델 이름과 문서 예시의 모델 이름 규칙
+- [`cancellation.md`](cancellation.md) — `timeout` 의 뜻과 클라이언트별 기본값(§5.5)
 - [`../integration/spring-boot-starter.md`](../integration/spring-boot-starter.md) — 스타터 프로퍼티 트리와 자동설정 슬라이스
 - [`../integration/config-value-expansion-and-frontmatter-strictness.md`](../integration/config-value-expansion-and-frontmatter-strictness.md) — `${VAR}` 확장, frontmatter 값 엄격화
 - [`../testing/test-classpath-shipped-versions.md`](../testing/test-classpath-shipped-versions.md) — 테스트킷의 테스트 클래스패스

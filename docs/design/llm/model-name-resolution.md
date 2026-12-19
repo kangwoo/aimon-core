@@ -2,12 +2,13 @@
 
 > Status: **IMPLEMENTED** — 요청이 싣는 모델 이름의 해석 순서(요청 · 서브에이전트 · memory), 클라이언트 기본 모델과
 > 벤더만 말하는 `getProviderName()`, CLI 배너 · 번들 줄 · `Task` 도구 설명, 모델을 적지 않는 번들 `explore`, provider 를
-> 바꿨을 때 다른 벤더의 모델 이름을 말하는 기동 검사가 들어가 있다. 남은 것은 §10.
+> 바꿨을 때 다른 벤더의 모델 이름을 말하는 기동 검사, 벤더가 deprecated · retired 로 표시한 Anthropic 모델 이름에 대한
+> 수명 경고가 들어가 있다. 남은 것은 §11.
 >
 > 적용 대상: `aimon-core` — `at.aimon.core.llm`(`LlmClient.getProviderName` · `getDefaultModelName`, 관측 데코레이터),
 > `at.aimon.core.subagent`(`SubagentLlmDefaults.resolveModel`, `SubagentBehaviorSupport.resolvedModel`),
 > `at.aimon.core.tools.task`(`TaskTool` 의 `model` 설명) · `aimon-llm-openai` / `aimon-llm-anthropic` — `OpenAIConfig` ·
-> `AnthropicConfig` 의 모델 · `aimon-cli` — `AgentSetupFactory`(`memoryModelName`, `reportAgentModelMismatch`),
+> `AnthropicConfig` 의 모델, `AnthropicModelLifecycle` · `aimon-cli` — `AgentSetupFactory`(`memoryModelName`, `reportAgentModelMismatch`),
 > `AgentModelProviderCheck`, `ReplSession` 배너, 출하 번들과 `default-config.yaml` · `aimon-spring-boot-starter` —
 > `AimonLlmAutoConfiguration` 의 모델 요구.
 
@@ -125,8 +126,8 @@ CLI 는 그 이름을 어떻게 보여 주는가, provider 를 바꿨는데 정�
 이름이 없으면 클라이언트 기본 모델로 돈다 — CLI 에서는 `llm.model` 이 있으면 그것, anthropic 에서 없으면
 `AnthropicConfig` 의 내장 기본 모델이다(§4).
 
-- **temperature 와 max tokens 는 기본 모델에서 합친다.** override 되는 것은 이름뿐이다. 둘 다 없을 때 쓰는 명시값은
-  [`request-parameters.md`](request-parameters.md) 가 정한다.
+- **이름 외의 요청 값은 기본 모델에서 물려받는다.** override 되는 것은 이름뿐이다. 값의 상속 규칙은
+  [`request-parameters.md`](request-parameters.md) §2.5 가 정한다.
 - **해석된 이름은 비어 있을 수 있다.** `SubagentBehaviorSupport.resolvedModel()` 은 null 이 아니지만 이름은 비어 있을 수
   있다. 합치기 전의 기본 모델 접근자(`getDefaultModel()`)는 override 도 서브에이전트의 `model` 도 반영하지 않는다.
 - **리터럴 폴백이 없는 이유.** 코어에는 "이 키를 적으라" 고 이름할 설정 키가 없고, `model.name` 없는 정의는 유효하다 —
@@ -170,28 +171,24 @@ CLI 는 memory 모델 이름을 `AgentSetupFactory.memoryModelName` 에서 **한
 - 조립 경로가 `build()` 보다 먼저 자기 키 이름으로 요구한다. `build()` 의 메시지는 자바 필드를 가리키지만 운영자가 고칠
   것은 설정 키이기 때문이다.
 
-**`AnthropicConfig` 의 내장 기본 모델은 `claude-sonnet-5-5` 다**(2026-11-10). 앞의 기본값 `claude-sonnet-4-5` 는 벤더가
-deprecated 로 표시했고 **2026-11-30 에 은퇴한다** — 그날부터 모델을 적지 않은 배포와 `default-anthropic` 번들의 모든 요청이
-실패하므로 기본값을 옮겼다. 이유는 넷이다.
+**`AnthropicConfig` 의 내장 기본 모델은 `claude-sonnet-5-5` 다.** 이유는 넷이다.
 
-- **벤더의 현재 Sonnet 이다.** 카탈로그가 Active 로 적고, 은퇴 날짜가 없다. Opus 5.5(카탈로그의 "새 코드의 기본")는
-  가격이 두 배이고 thinking 을 끌 수 없어 택하지 않았다.
+- **벤더의 현재 Sonnet 이다.** 카탈로그가 Active 로 적고 은퇴일이 없다. 기본값의 첫 조건은 모델을 적지 않은 배포와
+  `default-anthropic` 번들이 요청 시점에 실패하지 않는 것이고, deprecated 이름은 은퇴일부터 그 조건을 깬다. Opus 5.5 는
+  택하지 않았다(§9).
 - **내장 능력 표가 exact 행으로 기술하는 이름이다.** 기본값이 표의 행으로 해석되므로 요청 모양이 기본값에서도 fail-open 추측이
   아니다([`model-capabilities.md`](model-capabilities.md)). `AnthropicConfigTest` 가 기본값이 기술된 `ADAPTIVE` 행으로
-  해석되고 블록 바인딩을 말하며 은퇴 목록에 없음을 단언하므로, 기본값을 다시 바꾸는 변경은 표를 만난다.
+  해석되고 블록 바인딩을 말하며 수명 표(§8)에 없음을 단언하므로, 기본값을 다시 바꾸는 변경은 표를 만난다.
 - **`default-anthropic` 번들의 메인 모델과 같다.** 제공 여부를 지켜야 할 이름이 하나로 준다.
-- **이름 밖의 요청 변화를 함께 다뤘다.** 이번 이동은 이름 밖에서 요청을 바꾼다 — adaptive thinking 이 기본으로 켜지고(그래서
-  `maxTokens` 기본 4096 → 16000, `timeout` 기본 60s → 600s), 되실은 thinking 블록이 대화의 prefix 에 묶인다(그래서 블록
-  바인딩). 근거와 대안은 [`anthropic-default-model-sonnet-5-5.md`](anthropic-default-model-sonnet-5-5.md) 다.
+- **이름 밖의 기본값이 이 모델에 맞춰 있다.** 기본 모델은 `thinkingMode: off` 에서도 adaptive thinking 을 하고, 되실은
+  thinking 블록을 대화 prefix 에 묶는다. 그래서 Anthropic 클라이언트의 `maxTokens` 기본값
+  ([`anthropic-thinking.md`](anthropic-thinking.md) §6), `timeout` 기본값([`cancellation.md`](cancellation.md) §7), 블록
+  바인딩 행([`model-capabilities.md`](model-capabilities.md) §3.3)이 이 모델을 기준으로 정해져 있다. 기본 모델을 바꾸는
+  변경은 이 셋을 함께 본다.
 
 | 무엇 | 결과 | 측정 날짜 |
 |---|---|---|
-| Anthropic 모델 API · Messages API 에 `claude-sonnet-4-20250514` | 둘 다 404 `not_found_error` | 2026-09-11 |
-| Anthropic 모델 API 에 `claude-sonnet-4-5` | 200 — 날짜 스냅샷으로 해석되고, 모델 정보가 budgeted thinking 만 지원한다고 답한다 | 2026-09-11 |
-| Anthropic Messages API 에 `claude-sonnet-4-5` | 200 — 제공됨(앞의 기본값. 2026-11-30 은퇴) | 2026-09-11 |
-| Anthropic Messages API 에 `claude-sonnet-5-5` — `thinkingMode` `off`(바인딩 운반체) · `auto` + `low`, 그리고 블록 바인딩 라이브 테스트(`AnthropicThinkingBindingLiveTest`)와 ExecuteCode E2E(JS · Python) | 전부 200 — 제공됨. 바뀐 시스템 프롬프트와 compaction 모양의 이력에서 낡은 블록이 `prefix_binding_mismatch` 로 버려졌다 | 2026-11-10 |
-
-위의 2026-09-11 행은 앞의 기본값이 어떻게 골라졌는지의 기록으로 남긴다.
+| Anthropic Messages API 에 `claude-sonnet-5-5` — `thinkingMode` `off` · `auto` + `low`, ExecuteCode E2E(JS · Python) | 전부 200 — 제공됨. 블록 바인딩 측정은 [`model-capabilities.md`](model-capabilities.md) §6.3 | 2026-11-10 |
 
 **측정 범위.** 제공 여부는 Anthropic Messages API 에서만 쟀다. 모델을 적지 않은 채 `baseUrl` 로 게이트웨이를 가리키는
 배포는 그 게이트웨이에 `claude-sonnet-5-5` 를 보내며, 게이트웨이가 그 이름을 받는지는 측정하지 않았다.
@@ -285,8 +282,6 @@ provider 가 제공하는 id 를 적는다, 그 id 는 쓰인 그대로 간다.
 규칙의 대상은 **복사되는 설정 · 코드 조각**이다. 설계 문서의 설정 모양 조각도 모델 이름 줄을 뺀다. 측정 결과를 사실로
 인용하는 것(§4 · §7.1 의 결론 표, [`model-capabilities.md`](model-capabilities.md) 의 행 근거)은 규칙 대상이 아니다.
 
-이 규칙을 따르지 않던 나머지 자리는 백로그 L-27 이 추적했고 2026-10-05 에 닫혔다(§10).
-
 ---
 
 ## 7. provider 전환 기동 검사 — 말하되 거부하지 않는다
@@ -345,7 +340,7 @@ Azure(`*.openai.azure.com`), 파싱되지 않는 값, 그리고 `provider: opena
 | Anthropic Messages API 에 다른 벤더의 모델 이름(`gpt-5.6-terra`) | 404 `not_found_error` | 2026-09-10 |
 | 같은 API 에 맨 별칭(`haiku`) | 404 `not_found_error` | 2026-09-10 |
 
-이 측정값은 경고 문구에 넣지 않는다(§8).
+이 측정값은 경고 문구에 넣지 않는다(§9).
 
 **수용한 거짓 음성.** 두 조합은 침묵하고 첫 요청에서 실패한다. 실패 이유가 모델 검사로는 이름할 수 없는 것이기 때문이다.
 
@@ -487,7 +482,35 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 
 ---
 
-## 8. 기각한 대안
+## 8. 모델 수명 경고 — 와이어에 실릴 이름을 한 번 말하되 거절하지 않는다
+
+벤더가 deprecated 로 표시했거나 은퇴시킨 이름이 요청에 실리면, Anthropic 클라이언트가 그 이름마다 WARN 을 한 번 남긴다. 공지된
+은퇴일을 미리 알리고 이미 은퇴한 이름의 404 를 설명하는 일은 요청 경로의 다른 어느 자리도 하지 않는다.
+
+- **경고하되 거절하지 않는다.** 무엇을 제공하는지는 서버가 정한다. 표는 요청을 막지 않는다 — §7 의 기동 검사와 같은 태도다.
+- **와이어 이름이 정해지는 자리에서 본다.** 검사는 `AnthropicLlmClient` 가 요청의 모델 이름을 푸는 한 곳
+  (`getName().orElse(config.getModel())`, §2 · §3.1)에 있다. 그래서 클라이언트 기본 모델과 요청별 이름을 함께 덮는다. CLI 에서
+  에이전트 정의의 `model.name` 은 요청별 이름으로 와이어에 닿으므로, 클라이언트 생성 때만 보는 검사는 그것을 놓친다.
+- **이름마다 한 번.** 보고는 divergence 보고의 once 집합(signature `modelLifecycle@<model>`)을 쓴다 — ReAct iteration 마다
+  반복하지 않는다([`request-parameters.md`](request-parameters.md) §5).
+- **prefix 로, 대소문자를 접어 비교한다.** 날짜 스냅샷이 별칭의 항목에 걸리게 하려는 것이다. 각 prefix 는 활성 모델에 닿지
+  않음을 확인해 고른다 — `claude-sonnet-4-2025` · `claude-opus-4-2025` 는 은퇴한 `-20250514` 스냅샷에만 걸리고 `claude-opus-4-5`
+  에는 걸리지 않는다. `claude-3-` 은 3.x 전체가 은퇴해 안전하다. `claude-mythos-preview` 는 `claude-mythos-5` · `claude-mythos-5-1`
+  에 닿지 않는다.
+- **두 등급.** deprecated 는 아직 제공되는 이름이다 — 공지된 은퇴일이 있으면 그 날짜를, 없으면 미공지라고 말하고 후속 모델을
+  이름한다. 항목은 `claude-sonnet-4-5`(벤더가 은퇴일을 공지했다)와 `claude-mythos-preview`(은퇴일 미공지)다. retired 는 404 를
+  말하고 현재 모델을 권한다(4.0 · 4.1 세대, 4.0 의 날짜 스냅샷, 3.x · 2.x). 벤더 카탈로그가 Active 로 적는 `claude-haiku-4-5` ·
+  `claude-opus-4-5` 는 표에 없다.
+- **클라이언트 기본 모델은 표에 없다.** `AnthropicConfigTest` 가 기본 모델이 이 표에 걸리지 않음을 단언한다(§4).
+- **수명은 능력이 아니다.** `ModelCapabilities` 에 `deprecated` · `retiresOn` 필드를 두지 않는다. 그 타입은 두 클라이언트가 읽는
+  provider 중립 요청 표면 기술자이고 수명은 요청 표면의 사실이 아니다. 필드를 더하면 `ModelCapabilityDeclaration`, CLI yaml, 스타터
+  프로퍼티, `ShadowedBuiltInRow` 로 번진다. 그래서 표는 `aimon-llm-anthropic` 의 package-private 클래스 `AnthropicModelLifecycle`
+  하나이고, 설정에서 선언할 수 없다.
+- **OpenAI 클라이언트에는 같은 표가 없다.** 두지 않은 이유는 확인 필요.
+
+---
+
+## 9. 기각한 대안
 
 | 대안 | 기각 이유 |
 |---|---|
@@ -499,6 +522,7 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 | 코어가 provider 별로 별칭을 푼다 / 벤더 귀속을 `aimon-core` 에 둔다 | 코어에 벤더 지식과 관리할 별칭 표가 생긴다. 능력 레지스트리는 모델 지식이 provider 에 닿는 유일한 이음매이고 일부러 벤더를 싣지 않는다. 같은 별칭이 provider 마다 다른 뜻이 된다 |
 | `getProviderName()` 이 요청의 모델을 반영한다 | 인자가 없고 요청을 쥐지 않은 자리에서도 불린다. 오버로드는 한 이름에 두 번째 뜻을 모든 구현자에게 강제하고, 요청별 상태는 thread-safe 클라이언트와 맞지 않는다(§2.2) |
 | Anthropic 기본값으로 측정상 제공되지 않는 이름을 유지하고 측정만 기록한다 | 그 기본값에 기대는 모든 경로가 요청 시점에 계속 실패한다 |
+| Anthropic 기본값으로 `claude-opus-5-5`(카탈로그의 "새 코드의 기본") | 가격이 Sonnet 5.5 의 두 배이고 thinking 을 끌 수 없다 |
 | Anthropic 기본값으로 날짜 스냅샷 이름을 쓴다 | 방금 낡은 모양이고, `default-anthropic` 이 도는 모델의 두 번째 표기다. 날짜 없는 이름의 대가 — 벤더가 같은 계열의 이후 스냅샷을 가리킬 수 있다 — 는 응답의 모델 필드가 실제로 돈 것을 말하고 prefix 행이 여전히 기술하므로 받아들인다 |
 | Anthropic 기본값으로 측정하지 않은 새 계열을 쓴다 | 측정되지 않았고, 이름 밖에서 요청 모양(thinking · temperature)을 바꾼다 |
 | Anthropic 에 내장 기본 모델을 두지 않고 모델을 요구한다 | 배포 모듈의 `AnthropicConfig.builder().apiKey(k).build()` 가 깨지고, anthropic 에서 두 모델 키를 필수로 만들어 §2 를 뒤집는다 |
@@ -514,7 +538,7 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 | 모델 없는 예시와 id 를 적은 예시를 함께 둔다 | id 쪽이 위 문제를 그대로 갖는다. 쓸모 있는 절반 — 언제 id 를 적는가 — 는 주석에 접었다 |
 | 예시에 placeholder(`<model-id>`)를 적는다 | 요청에 닿는 값이라 복사되면 쓰인 그대로 보내져 별칭처럼 실패한다 |
 | 불일치에 기동을 거부한다 | 사용자 정의 이름과 프록시된 이름은 기동되어야 한다 |
-| provider 에 따라 에이전트를 자동으로 고른다 | 범위에서 제외했다. 설계상 이유는 기록되어 있지 않다. 번들 선택은 `agent.name` 하나로 남는다 |
+| provider 에 따라 에이전트를 자동으로 고른다 | 범위에서 제외했다. 설계상 이유는 확인 필요. 번들 선택은 `agent.name` 하나로 남는다 |
 | 이름만 보는 규칙(관문 B 만) | OpenAI 호환 게이트웨이 뒤의 `claude-*` 라는 문서화된 경로에 매 기동 거짓 경보를 낸다 |
 | 두 벤더 호스트를 모두 "게이트웨이가 아님" 으로 본다 | 정당한 해석이 없는 절반은 관문 A 의 3 으로 채택했다. 나머지 절반은 Anthropic 의 OpenAI SDK 호환 엔드포인트에 거짓 경보를 낸다 |
 | 이름의 벤더와 실효 호스트를 소유한 벤더를 비교한다 | 현실적인 입력에 같은 답을 내면서 상태가 더 많고, 출하 에이전트가 OpenAI 호스트에 남은 경우(3)에 침묵한다 |
@@ -531,10 +555,13 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 | 경고를 끄는 설정 키를 둔다 | 검사가 발화하는 모든 설정은 제공할 수 없는 API 로 이름을 보낸다 |
 | 측정된 404 를 경고 문구에 넣는다 | 날짜 없는 런타임 문자열에 들어가면 벤더 응답이 바뀌어도 고칠 계기가 없고, 한 방향만 측정했다. "제공하지 않는다" 는 경고의 주장은 그것 없이 성립한다 |
 | 경고가 가이드를 경로로 가리킨다 | CLI 의 어떤 런타임 문자열도 문서를 가리키지 않는다. 전환 자리 옆의 yaml 주석이 가이드를 가리킨다 |
+| 모델 수명을 `ModelCapabilities` 필드로 둔다 | 수명은 요청 표면의 사실이 아니고, 필드가 선언 · CLI yaml · 스타터 프로퍼티 · `ShadowedBuiltInRow` 로 번진다(§8) |
+| 수명을 클라이언트 생성 때 기본 모델에서만 검사한다 | 요청별 이름 — CLI 의 정의 `model.name` — 을 놓친다(§8) |
+| deprecated · retired 이름의 요청을 거절한다 | 서버가 제공 여부를 정한다. 거절은 은퇴 전 이름의 정당한 요청을 막는다 |
 
 ---
 
-## 9. 하지 말 것
+## 10. 하지 말 것
 
 - **모델을 적지 않은 부품에 리터럴 모델 이름을 채우지 말 것.** 이름을 비워 두면 클라이언트가 자기 기본 모델을 보낸다.
 - **어느 자리에서도 별칭을 풀지 말 것.** 호출별 override 를 "별칭" 이라 부르지도 말 것.
@@ -552,13 +579,14 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
   존재하지 않는 `.aimon/agents` 경로로 찍힌다.
 - **관문 A 를 넓히지 말 것.** 게이트웨이일 수 있는 `baseUrl` 에서 경고하면 거짓 경보 없음이 무너진다.
 - **벤더 계열 판정에 레지스트리 행을 쓰지 말 것.**
+- **수명 표의 prefix 를 활성 모델에 닿게 넓히지 말 것.** 경고가 아직 제공되는 모델의 모든 요청에 붙는다(§8).
 
 ---
 
-## 10. 남은 것
+## 11. 남은 것
 
-- **복사해 쓰는 README · javadoc 예시 일부가 서비스되지 않는 모델 이름을 적는다** — §6 의 규칙이 아직 닿지 않은 자리.
-  [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) L-27.
+- **`claude-sonnet-4-5` 가 공지된 은퇴일 뒤에 실제로 404 로 답하는지 재지 않았다.** 수명 표(§8)는 그 이름을 deprecated
+  로 분류하고, 표는 날짜를 비교하지 않는다. 백로그에 등록하지 않았다.
 - **관문 A 의 3 밖 provider/호스트 불일치는 침묵한다**(§7.1 의 수용한 거짓 음성). 첫 요청에서 실패하고, 모델 검사로는 그
   이유를 이름할 수 없어 이 검사의 범위에 두지 않았다. 백로그에 등록하지 않았다.
 - **OpenAI API 가 `claude-*` 이름에 무엇을 답하는지 측정하지 않았다.** 경고 문구는 그 답에 기대지 않는다(Anthropic 방향만
@@ -582,8 +610,10 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 | `modules/aimon-core/src/test/java/at/aimon/core/llm/LlmClientDefaultModelNameForwardingTest.java` | 데코레이터 전달을 붙드는 테스트 |
 | `modules/aimon-core/src/main/java/at/aimon/core/agent/compact/DefaultCompactionGuard.java` · `.../llm/cost/TablePricedCostEstimator.java` | 이름 없는 모델을 다루는 두 자리 |
 | `modules/aimon-llm-openai/src/main/java/at/aimon/core/llms/openai/OpenAIConfig.java` · `OpenAILlmClient.java` | 기본 모델 없음과 검사 순서, 요청 이름 해석 |
-| `modules/aimon-llm-anthropic/src/main/java/at/aimon/core/llms/anthropic/AnthropicConfig.java` · `AnthropicLlmClient.java` | `DEFAULT_MODEL`, 요청 이름 해석 |
-| `modules/aimon-llm-anthropic/src/test/java/at/aimon/core/llms/anthropic/AnthropicConfigTest.java` | 기본 모델이 기술된 행으로 해석되는지 |
+| `modules/aimon-llm-anthropic/src/main/java/at/aimon/core/llms/anthropic/AnthropicConfig.java` · `AnthropicLlmClient.java` | `DEFAULT_MODEL`, 요청 이름 해석, 그 자리의 수명 경고(`modelLifecycle@<model>`) |
+| `modules/aimon-llm-anthropic/src/test/java/at/aimon/core/llms/anthropic/AnthropicConfigTest.java` | 기본 모델이 기술된 행으로 해석되는지, 수명 표에 없는지 |
+| `modules/aimon-llm-anthropic/src/main/java/at/aimon/core/llms/anthropic/AnthropicModelLifecycle.java` | 수명 표 — deprecated · retired 두 등급, prefix 와 그것이 활성 모델에 닿지 않는 이유, 능력에 두지 않는 이유(javadoc) |
+| `modules/aimon-llm-anthropic/src/test/java/at/aimon/core/llms/anthropic/AnthropicModelLifecycleTest.java` | 두 등급의 분류, 표에 없는 활성 이름, 빈 입력 |
 | `modules/aimon-core/src/main/java/at/aimon/core/subagent/execution/SubagentLlmDefaults.java` | 서브에이전트 이름 해석 순서, 이름 없는 결과 |
 | `modules/aimon-core/src/main/java/at/aimon/core/subagent/behavior/SubagentBehaviorSupport.java` | `resolvedModel()` 의 계약 |
 | `modules/aimon-core/src/main/java/at/aimon/core/tools/task/TaskTool.java` | `MODEL_DESCRIPTION` |
@@ -607,12 +637,14 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 
 - [`model-capabilities.md`](model-capabilities.md) — 모델 이름 스니핑 금지의 정본, 계열 접두어가 기대는 내장 표와 기본 모델이
   해석되는 행
-- [`request-parameters.md`](request-parameters.md) — 서브에이전트의 샘플링 값 상속 · max tokens 기본값, 요청 조립 규칙
+- [`request-parameters.md`](request-parameters.md) — 서브에이전트의 요청 값 상속, 요청 조립 규칙, divergence 보고
+- [`anthropic-thinking.md`](anthropic-thinking.md) — Anthropic 기본 `maxTokens` 와 그것이 기본 모델에 맞춰진 이유
+- [`cancellation.md`](cancellation.md) — Anthropic 기본 `timeout` 과 그 이유
 - [`configuration-surface.md`](configuration-surface.md) — `llm.model` · `aimon.llm.model` 이 사는 설정 표면
 - [`../subagent/execution.md`](../subagent/execution.md) — 포크 실행의 정체성 · 예산 · 격리
 - [`../memory/pluggable-memory-backend.md`](../memory/pluggable-memory-backend.md) — memory 재료가 `MemorySpec` 으로 들어가는 경로
 - [LLM Provider 개발 가이드](../../features/llm/llm-provider-development-guide.md) — `LlmClient` SPI 정본
 - [서브에이전트 개발 가이드](../../features/subagent/subagent-development-guide.md) — `resolvedModel()` 과 모델 없는 예시
 - [CLI 레퍼런스 › provider 를 바꿀 때](../../getting-started/aimon-core-integration-via-cli-reference.md#provider-를-바꿀-때--agentname-도-함께-바꾼다) — 전환 절차
-- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — L-27 과 닫힌 L-17 ~ L-21 · L-24
+- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — 등록하지 않은 남은 것(§11)의 출처가 된 닫힘 메모(L-20 · L-21)
 - [용어집](../../overview/glossary.md) — turn / iteration / execution

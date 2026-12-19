@@ -37,10 +37,12 @@ import at.aimon.llm.testkit.StallingSseServer;
  * again or turns a whole answer into a cancelled one.
  *
  * <p>
- * Every row of {@code docs/design/llm/cancellation-abort-close.md} §5 is here, over a local HTTP/1.1 server that
- * writes chunked SSE by hand and holds whatever the row needs held. The deterministic signals are an exception
- * recorded on the lever, a request count read on the server, and the chunks a sink received; the time bounds are hang
- * guards except the one on the lever, which is the non-blocking contract measured.
+ * Every row of the abort/close regression table is here (the rules are {@code docs/design/llm/cancellation.md} §4.1 and
+ * §4.4; the table itself is in the plan's last revision, {@code 41b08e84:docs/design/llm/cancellation-abort-close.md}
+ * §5), over a local HTTP/1.1 server that writes chunked SSE by hand and holds whatever the row needs held. The
+ * deterministic signals are an exception recorded on the lever, a request count read on the server, and the chunks a
+ * sink received; the time bounds are hang guards except the one on the lever, which is the non-blocking contract
+ * measured.
  *
  * <p>
  * On the base commit the lever was {@code StreamResponse.close()}, which closes the response body under the reader's

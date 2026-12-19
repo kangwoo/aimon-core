@@ -209,7 +209,9 @@ breaker 카운터는 `CompactionFailureStore` 뒤에 있고 구현이 둘이다.
 
 1. **PreCompact 훅** — 지침(`customInstructions`)을 모은다. block 처리는 §8
 2. **정제** — `MessageStripper` 가 이미지를 `[image]`, 문서를 `[document]` 로 바꾸고, 설정된 경우 `SensitivePatternRedactor` 를
-   텍스트에 적용한다(§10)
+   텍스트에 적용한다(§10). 요약 입력의 추론 트레이스도 이 단계에서 버리고 도구 호출은 남긴다 — 규칙과 이유는
+   [`../llm/reasoning-traces.md` §3.3](../llm/reasoning-traces.md#33-컴팩션--트레이스는-버리고-도구-호출은-남긴다). 스트림 중간에 끊겨
+   보존된 프리픽스 assistant 메시지는 다른 메시지와 똑같이 다룬다([`../llm/streaming.md` §7.2](../llm/streaming.md#72-세-종료-경로와-프리픽스-보존))
 3. **끝맺음 지시** — 입력 끝에 요약 지시를 붙인다(§7.2)
 4. **요약 프롬프트** — `SummaryPromptTemplate` 이 시스템 프롬프트를 만든다(§7.1)
 5. **요약 호출** — 도구 없이 한 번 부른다(§6.2)

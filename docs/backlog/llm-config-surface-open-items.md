@@ -2007,7 +2007,7 @@ function tools, use /v1/responses or set reasoning_effort to 'none'."*(`param: r
 
 ## L-31 — `thinkingMode: off` 는 기본 모델 `claude-sonnet-5-5` 에서 thinking 을 끄지 못한다
 
-*(2026-11-10 등록. 출처는 [설계](../design/llm/anthropic-default-model-sonnet-5-5.md) — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업 — 의 §7 Q2, 그 문서 §8.3 이 이 항목으로 올렸다.)*
+*(2026-11-10 등록. 출처는 설계 기록 `design/llm/anthropic-default-model-sonnet-5-5.md` — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업, 지금은 삭제되었고 원문은 `49a4d844` — 의 §7 Q2, 그 문서 §8.3 이 이 항목으로 올렸다.)*
 
 **무엇을.** `AnthropicThinkingMode.OFF`(와 `ReasoningEffort.NONE`)가 thinking 을 정말로 끄게 할지 정한다 — Sonnet 5.5 에는
 `thinking: {"type": "between_tools"}`, Haiku 5.5 에는 `{"type": "disabled"}`(effort ≤ `high`), Opus 5.5 는 끌 수 없다.
@@ -2032,7 +2032,7 @@ function tools, use /v1/responses or set reasoning_effort to 'none'."*(`param: r
 
 ## L-32 — 가격표가 Haiku 5.5 의 100K 초과 요금을 적을 수 없다
 
-*(2026-11-10 등록. 출처는 [설계](../design/llm/anthropic-default-model-sonnet-5-5.md) — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업 — 의 §7 Q4, 그 문서 §8.3 이 이 항목으로 올렸다.)*
+*(2026-11-10 등록. 출처는 설계 기록 `design/llm/anthropic-default-model-sonnet-5-5.md` — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업, 지금은 삭제되었고 원문은 `49a4d844` — 의 §7 Q4, 그 문서 §8.3 이 이 항목으로 올렸다.)*
 
 **무엇을.** 프롬프트 크기로 요금이 갈리는 모델(Haiku 5.5: 100K 이하 $0.10/$0.50, 초과 $0.50/$2.50)을 `ModelPriceTable` 이
 표현하게 할지 정한다.
@@ -2053,7 +2053,7 @@ function tools, use /v1/responses or set reasoning_effort to 'none'."*(`param: r
 
 ## L-33 — `claude-opus-5-5` 능력 행은 카탈로그뿐이다
 
-*(2026-11-10 등록. 출처는 [설계](../design/llm/anthropic-default-model-sonnet-5-5.md) — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업 — 의 §7 Q5, 그 문서 §8.3 이 이 항목으로 올렸다.)*
+*(2026-11-10 등록. 출처는 설계 기록 `design/llm/anthropic-default-model-sonnet-5-5.md` — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업, 지금은 삭제되었고 원문은 `49a4d844` — 의 §7 Q5, 그 문서 §8.3 이 이 항목으로 올렸다.)*
 
 **무엇을.** `claude-opus-5-5` 에 adaptive 200 · budgeted 400 과 블록 바인딩을 라이브로 재서 행을 측정된 것으로 만든다.
 
@@ -2087,7 +2087,7 @@ function tools, use /v1/responses or set reasoning_effort to 'none'."*(`param: r
 
 ## L-34 — Fable 5.1 · Mythos 5.1 도 prefix 검사를 하지만 블록 바인딩을 말하지 않는다
 
-*(2026-11-10 등록. 출처는 [설계](../design/llm/anthropic-default-model-sonnet-5-5.md) — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업 — 의 §7 Q6 (셋째 점), 그 문서 §8.3 이 이 항목으로 올렸다.)*
+*(2026-11-10 등록. 출처는 설계 기록 `design/llm/anthropic-default-model-sonnet-5-5.md` — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업, 지금은 삭제되었고 원문은 `49a4d844` — 의 §7 Q6 (셋째 점), 그 문서 §8.3 이 이 항목으로 올렸다.)*
 
 **무엇을.** `claude-fable-5-1` · `claude-mythos-5-1` 에 `supportsThinkingBlockBinding: true` 를 말하는 exact 행을 둘지 정한다.
 
@@ -2108,7 +2108,7 @@ reportIfThinkingBlockBindingRejected`.
 
 ## L-35 — Fable · Mythos 가격과 4.6 ~ 4.8 의 1M 창이 표에 없다
 
-*(2026-11-10 등록. 출처는 [설계](../design/llm/anthropic-default-model-sonnet-5-5.md) — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업 — 의 §7 Q6 (첫째 · 둘째 점), 그 문서 §8.3 이 이 항목으로 올렸다.)*
+*(2026-11-10 등록. 출처는 설계 기록 `design/llm/anthropic-default-model-sonnet-5-5.md` — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업, 지금은 삭제되었고 원문은 `49a4d844` — 의 §7 Q6 (첫째 · 둘째 점), 그 문서 §8.3 이 이 항목으로 올렸다.)*
 
 **무엇을.** 가격표에 Fable 5 / 5.1 · Mythos 행을, 컨텍스트 창 표에 Opus 4.6 ~ 4.8 · Sonnet 4.6 의 1M 을 넣는다.
 
@@ -2127,7 +2127,7 @@ reportIfThinkingBlockBindingRejected`.
 
 ## L-36 — 스트리밍 응답의 `input_transformations` 가 어느 이벤트에 오는지 재지 않았다
 
-*(2026-11-10 등록. 출처는 [설계](../design/llm/anthropic-default-model-sonnet-5-5.md) — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업 — 의 §7 Q1b, 그 문서 §8.3 이 이 항목으로 올렸다.)*
+*(2026-11-10 등록. 출처는 설계 기록 `design/llm/anthropic-default-model-sonnet-5-5.md` — Anthropic 기본 모델을 `claude-sonnet-5-5` 로 옮긴 작업, 지금은 삭제되었고 원문은 `49a4d844` — 의 §7 Q1b, 그 문서 §8.3 이 이 항목으로 올렸다.)*
 
 **무엇을.** 블록 바인딩 베타 헤더를 단 **스트리밍** 요청에서 서버가 드롭 목록(`input_transformations`)을 `message_start` ·
 `message_delta` 중 어디에 싣는지(혹은 싣지 않는지) 잰다.
@@ -2182,5 +2182,5 @@ reportIfThinkingBlockBindingRejected`.
 - [`../getting-started/aimon-core-integration-via-cli-reference.md`](../getting-started/aimon-core-integration-via-cli-reference.md#provider-를-바꿀-때--agentname-도-함께-바꾼다) —
   CLI 가이드의 provider 전환 절. L-17 의 주의 문구와 L-18 · L-19 가 적혀 있던 자리이고, #104 ~ #107 이 그 항목들을
   닫으며 함께 고쳤다
-- [`../design/llm/anthropic-default-model-sonnet-5-5.md`](../design/llm/anthropic-default-model-sonnet-5-5.md) — 기본 모델을 `claude-sonnet-5-5` 로 옮긴 설계(승인본). §7 Q1b · Q2 · Q4 · Q5 · Q6 이 L-31 ~ L-36 의 출처이고, §8.3 이 각 질문이 간 곳을 적는다
+- `design/llm/anthropic-default-model-sonnet-5-5.md`(삭제됨 — 원문은 `git show 49a4d844:docs/design/llm/anthropic-default-model-sonnet-5-5.md`) — 기본 모델을 `claude-sonnet-5-5` 로 옮긴 설계(승인본). §7 Q1b · Q2 · Q4 · Q5 · Q6 이 L-31 ~ L-36 의 출처이고, §8.3 이 각 질문이 간 곳을 적는다. 그 설계의 지속 결정은 [`model-name-resolution.md`](../design/llm/model-name-resolution.md) · [`anthropic-thinking.md`](../design/llm/anthropic-thinking.md) · [`reasoning-traces.md`](../design/llm/reasoning-traces.md) · [`model-capabilities.md`](../design/llm/model-capabilities.md) 에 있다
 - [`README.md`](README.md) — 항목 등록 규칙

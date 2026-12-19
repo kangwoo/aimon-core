@@ -1,8 +1,8 @@
 # 모델 능력 (Model Capabilities)
 
-> Status: **IMPLEMENTED** — 일곱 필드의 `ModelCapabilities`, `ModelCapabilityRegistry` 와 기본 구현
+> Status: **IMPLEMENTED** — 여덟 필드의 `ModelCapabilities`, `ModelCapabilityRegistry` 와 기본 구현
 > `InMemoryModelCapabilityRegistry`, 두 provider 설정의 레지스트리 주입 지점, OpenAI · Anthropic 두 벤더를 기술하는
-> 내장 표와 그 행의 근거가 들어가 있다. 남은 것은 §9.
+> 내장 표와 그 행의 근거, 형제 레지스트리(컨텍스트 창 · 가격)의 내장 행 원칙과 알려진 한계가 들어가 있다. 남은 것은 §9.
 >
 > 적용 대상: `aimon-core` — `at.aimon.core.llm.capability`(`ModelCapabilities`, `ModelCapabilityRegistry`,
 > `InMemoryModelCapabilityRegistry`, `ThinkingDialect`) · `aimon-llm-openai` / `aimon-llm-anthropic` —
@@ -95,11 +95,39 @@ Anthropic 행으로 해석되어 샘플링이 억제된다. 그 모델이 실제
 구조는 형제를 따른다 — exact 항목, 그다음 대소문자를 무시하는 prefix 항목을 등록 순서대로. 한 레지스트리를 설정해
 본 운영자는 다른 것도 같은 방식으로 읽는다. 타입은 `at.aimon.core.llm.capability` 하위 패키지에 둔다.
 
+#### 형제 표의 내장 행 — 계열 단위 사실이라 prefix 로 적는다
+
+`InMemoryModelContextWindowRegistry` 와 `InMemoryModelPriceTable` 의 내장 행은 prefix 만으로 되어 있다. 능력 표가 날짜
+스냅샷이 없는 고정 id(`claude-*-5-5`, `gpt-6*`)를 exact 로 적는 것과 다르고, 그 차이는 틀렸을 때의 비용에서 온다.
+
+- **컨텍스트 창**은 계열 전체의 사실이다. 틀려도 prompt-too-long 복구가 받아내고, 실제보다 작게 적힌 창은 컴팩션을 일찍
+  돌릴 뿐이다. 그래서 `gpt-6` prefix 하나가 `gpt-6.1-*` 까지 덮는다
+- **가격**은 편의 기본값이지 청구의 원천이 아니다. 틀리면 비용 추정이 어긋나고 요청은 그대로다
+- **능력 행**이 틀리면 그 요청 자체가 실패한다. 그래서 능력 표만 식별자를 문서가 준 것으로 좁힌다(§5.4)
+
+계열 이름이 같다고 값이 같다고 가정하지 않는다. 계열 안에서 값이 갈리면 더 구체적인 prefix 를 넓은 prefix **앞에** 등록한다
+— 가격표의 `claude-opus-5-5` 는 `claude-opus-5` 앞에 있다(`claude-opus-4-5` 가 `claude-opus-4` 앞인 것과 같다). 형제가 같은
+값이면 prefix 하나로 덮는다 — Sonnet 5 와 5.5 는 가격이 같아 `claude-sonnet-5` 하나다. 5.x 계열과 Mythos 의 창과 가격은 벤더
+카탈로그와 이행 가이드에서 옮겨 적었다.
+
+세 표는 빗나감도 다르게 다룬다. 능력 표는 `unknown()`(fail-open)으로, 컨텍스트 창 표는 기본 한도
+(`ModelContextLimits.DEFAULT_CONTEXT_WINDOW`)로 떨어지고, 가격표는 빗나감을 그대로 알린다 — 정직한 기본 가격이 없어서다(§4.1).
+
+#### 알려진 한계
+
+- **Haiku 5.5 의 가격 행은 100K 이하 프롬프트의 요금이다.** `ModelPrice` 는 토큰당 한 값이라 프롬프트 크기로 갈리는 두
+  요금을 담지 못한다. 같은 계열에 1M 창을 주므로 컴팩션은 약 800K(`DEFAULT_AUTO_COMPACT_RATIO` 0.8)에서야 시작하고, 긴
+  세션은 100K 를 넘는 프롬프트를 일상적으로 보낸다. 그 요청에서 표는 비용을 최대 5배 적게 적는다 — 가장자리 경우가 아니다.
+  이 수치로 예산을 잡는 운영자는 행을 덮어쓰거나 더 작은 창을 등록해 프롬프트를 100K 아래로 둔다. 구간 요금은
+  `ModelPriceTable` SPI 를 바꾸므로 넣지 않았다 — [L-32](../../backlog/llm-config-surface-open-items.md)
+- **적지 않은 행.** Fable · Mythos 가격은 없어 비용이 집계되지 않는다. Opus 4.6 ~ 4.8 · Sonnet 4.6 의 1M 창은 없어 200K 로
+  해석되고 컴팩션이 일찍 돈다(안전한 과소 보고) — [L-35](../../backlog/llm-config-surface-open-items.md)
+
 ---
 
 ## 3. 기술자 — 클라이언트가 무엇을 해도 되는가
 
-### 3.1 일곱 필드
+### 3.1 여덟 필드
 
 `ModelCapabilities` 는 "이 모델이 무엇인가" 가 아니라 **"클라이언트가 이 모델의 요청을 만들 때 무엇을 해도 되는가"**
 를 담는다. 각 필드는 파라미터를 보내도 되는지를 말하지, 보내는 것이 좋은 생각인지를 말하지 않는다. 불변이고
@@ -107,7 +135,7 @@ Anthropic 행으로 해석되어 샘플링이 억제된다. 그 모델이 실제
 
 | 필드 | 뜻 | `unknown()` 값 | 읽는 곳 |
 |---|---|---|---|
-| `supportsSamplingParameters` | 샘플링 파라미터를 설정해도 되는가. `false` 는 `null` 을 포함해 아예 설정하지 말라는 뜻 | `true` | `OpenAiRequestParameters`(두 엔드포인트), `AnthropicLlmClient` |
+| `supportsSamplingParameters` | 샘플링 파라미터를 설정해도 되는가. `false` 는 `null` 을 포함해 아예 설정하지 말라는 뜻 | `true` | `OpenAiRequestParameters`(두 엔드포인트) |
 | `supportsReasoningEffort` | reasoning effort 파라미터가 이 모델의 요청 표면에 있는가 | `false` | `OpenAILlmClient`(Chat), `OpenAIResponsesRequestFactory` |
 | `supportsToolsWithReasoning` | 도구와 `NONE` 아닌 effort 를 한 요청에 함께 실어도 되는가 — Chat Completions 표면의 성질 | `true` | `OpenAILlmClient`(Chat 경로만) |
 | `supportsReasoningTraceRoundTrip` | reasoning trace 를 다음 요청에 되실어야 추론이 도구 호출을 건너 사는가 | `false` | `OpenAILlmClient`(엔드포인트 선택) |
@@ -135,9 +163,10 @@ Anthropic 행으로 해석되어 샘플링이 억제된다. 그 모델이 실제
 - **방언 `UNKNOWN`.** 두 실제 방언은 다른 쪽만 받는 모델에서 둘 다 400 이므로 안전한 **값**이 없다. 그래서 fail-open
   값은 방언 중 하나가 아니라 사실의 **부재**다. 클라이언트는 호출자가 설정한 것을 그대로 둔다
 - **reasoning summary `true`.** summary 는 누군가 설정했을 때만 요청에 있으므로 보류하는 쪽이 fail-closed 다. 이 값은
-  기술되지 않은 모델에서는 읽히지도 않는다 — 그 파라미터는 `/v1/responses` 에만 있고, 요청은 trace 왕복이 `true`
-  일 때만 거기에 닿으며, trace 왕복의 fail-open 값은 `false` 다. 그래서 이 기본값의 일은 이미 있는 행들이 무엇을
-  뜻하는지 말하는 것이다
+  기술되지 않은 모델에서도 읽힌다. 그 파라미터는 `/v1/responses` 에만 있고, `endpoint` 가 `auto` 이면 기술되지 않은
+  모델은 trace 왕복의 fail-open 값 `false` 때문에 Chat Completions 에 남지만, `endpoint: responses` 는 모델과 상관없이
+  모든 요청을 `/v1/responses` 로 보내므로 그 배포에서는 기술되지 않은 모델의 요청에도 summary 가 실린다. 호출자가 요청한
+  것이므로 이 규칙에 맞는다([`openai-responses-path.md`](openai-responses-path.md) §8)
 
 **플래그는 지시가 아니라 권한이다.** 권한 안에서 무엇을 보낼지 — 설정되지 않은 값을 채울지, 무엇을 기본으로 할지 —
 는 클라이언트가 정한다([`request-parameters.md`](request-parameters.md)).
@@ -162,9 +191,10 @@ WARN 이 남고, 처방은 같다.
 받는 모델이 측정되지 않았기 때문이다 — Anthropic 에서 잴 수 있는 `temperature` · `top_p` · `top_k` 는 모델마다 한꺼번에
 거부되거나 한꺼번에 받아졌고, 두 penalty 는 Anthropic 에 대응물이 없다. 나중에 나누는 것은 빌더 메서드와 getter 를
 더하는 순수 추가다. `temperature` 는 값으로, `top_p` 는 존재로 거부되지만 한 플래그가 둘 다 덮는다 — 그 과대 근사를
-어떻게 다루는지는 [`request-parameters.md`](request-parameters.md). **이 플래그를 읽는 것은 이제 OpenAI 클라이언트뿐이다** —
-Anthropic API 2026-10-21 은 모든 모델에서 샘플링을 거절하므로 Anthropic 클라이언트는 행과 무관하게 보내지 않는다(같은 문서
-§3.4). Claude 행의 샘플링 값과 §6.2 의 측정은 `2023-06-01` 에 대한 기록으로 남는다.
+어떻게 다루는지는 [`request-parameters.md`](request-parameters.md). **이 플래그를 읽는 것은 OpenAI 클라이언트다.**
+Anthropic 클라이언트가 쓰는 API 버전 2026-10-21 은 모든 모델에서 샘플링을 거절하므로 행과 무관하게 보내지 않는다(같은 문서
+§3.4). Claude 행의 샘플링 값과 §6.2 의 샘플링 측정은 API 버전 `2023-06-01` 의 요청 표면을 기술하고, OpenAI 호환 게이트웨이를
+거쳐 OpenAI 클라이언트에 도착한 `claude-*` 이름(§2.2)이 그 값을 읽는다.
 
 **`supportsToolsWithReasoning` 은 엔드포인트 성질이다.** "이 모델은 해석하는 클라이언트가 쓰는 요청 표면에서 도구와
 reasoning 을 함께 받는가" 를 뜻하고, 내장 표는 OpenAI 의 Chat Completions 를 기술한다. `/v1/responses` 에서는 둘이
@@ -187,21 +217,30 @@ ladder 중간에 구멍이 있다(§6.1). 바닥 하나로는 이것을 기술�
 표현하는 벤더를 위한 상수는 없다 — `supportsReasoningEffort()` 가 이미 답하는 질문이다. 해석표와 `EITHER` 아래의 선택
 정책은 [`anthropic-thinking.md`](anthropic-thinking.md).
 
-**`supportsReasoningSummary` 는 게이트웨이를 위한 모델별 손잡이다.** trace 왕복을 `true` 로 선언한 OpenAI 호환 게이트웨이
-모델은 Responses 엔드포인트로 가는데, 그 게이트웨이가 `reasoning.effort` 는 받고 `reasoning.summary` 는 거부하면 요청이
-400 이 된다. summary 요청 자체는 클라이언트 단위이므로 모델 단위의 끄는 자리가 따로 필요하다. trace 왕복 플래그에 접지
-않는다 — 그것은 측정된 사실(이 모델은 trace 를 재생한다)이고 게이트웨이는 그것을 만족하면서 summary 만 거부할 수 있어,
-접으면 선언된 행 하나가 운영자가 가를 수 없는 두 사실을 단언하게 된다. 이름이 OpenAI 모양이 아닌 것은 Anthropic 이 같은
-축을 `thinking.display: summarized` 로 표현하기 때문이지만, 오늘 이 플래그를 읽는 곳은 Responses 요청 팩토리 하나다.
-게이트 동작은 [`openai-responses-path.md`](openai-responses-path.md).
+**`supportsReasoningSummary` 는 게이트웨이를 위한 모델별 손잡이다.** `reasoning.effort` 는 받고 `reasoning.summary` 는
+거부하는 게이트웨이 모델에서 summary 를 끄는 모델 단위의 자리다 — summary 요청 자체는 클라이언트 단위다. trace 왕복
+플래그에 접지 않는다. 재생한다는 측정된 사실과 summary 를 받는다는 사실은 따로 성립하고, 접으면 선언된 행 하나가 운영자가
+가를 수 없는 두 사실을 단언하게 된다. 이름이 OpenAI 모양이 아닌 것은 Anthropic 이 같은 축을 `thinking.display: summarized`
+로 표현하기 때문이지만, 오늘 이 플래그를 읽는 곳은 Responses 요청 팩토리 하나다. 게이트 동작과 그 이유는
+[`openai-responses-path.md`](openai-responses-path.md) §8.
 
-**`supportsThinkingBlockBinding` 의 fail-open 값은 `false` 다**(2026-11-10). 이 필드는 누구도 설정하지 않는다 — 클라이언트가
+**`supportsThinkingBlockBinding` 의 fail-open 값은 `false` 다.** 이 필드는 누구도 설정하지 않는다 — 클라이언트가
 thinking 블록을 되실을 때 스스로 붙인다. 그래서 기술되지 않은 모델에 보내면 "요청하지 않은 것을 지어내는" 쪽이고, `false`
 는 요청 본문을 이 필드가 생기기 전 그대로 둔다. 현 세대(Sonnet 5.5 · Opus 5.5 · Haiku 5.5)는 thinking 블록이 생긴 뒤 시스템
 프롬프트 · 도구 · 앞의 메시지가 바뀌지 않았는지 검사하고, AIMON 은 그 prefix 를 턴마다(시스템 프롬프트 재렌더링)와
 컴팩션에서 편집하므로, 그 모델들의 행이 `true` 를 말해 클라이언트가 `drop_block` 을 싣는다. trace 왕복 플래그에 접지 않는
-이유는 `supportsReasoningSummary` 와 같다 — 재생한다는 사실과 낡은 블록을 다루는 필드를 받는다는 사실은 따로 성립한다. 요청
-모양과 실측은 [`anthropic-default-model-sonnet-5-5.md`](anthropic-default-model-sonnet-5-5.md) §4.5 · §6.3.
+이유는 `supportsReasoningSummary` 와 같다 — 재생한다는 사실과 낡은 블록을 다루는 필드를 받는다는 사실은 따로 성립한다. 와이어
+모양은 [`anthropic-thinking.md`](anthropic-thinking.md) §4.1, 바인딩이 필요한 이유와 드롭 보고는
+[`reasoning-traces.md`](reasoning-traces.md) §7, 행이 기대는 측정은 §6.3.
+
+**바인딩은 exact 행에만 적는다.** `true` 는 fail-open 이 아닌 값이고 클라이언트가 스스로 붙이는 필드를 보내게 하므로, 증거가
+닿는 이름에만 말한다. 현 세대 5.5 셋은 날짜 스냅샷이 없는 고정 id 라 exact 행이고, 거기에 `true` 를 둔다. 계열 prefix 행에는
+두지 않는다 — `claude-fable-5` · `claude-mythos` prefix 는 바인딩 증거가 없는 5.0 모델까지 덮고, `claude-sonnet-5` prefix 아래의
+Sonnet 5 는 prefix 검사를 하지 않는다. prefix 에 적으면 측정한 세대 너머를 주장하게 된다(§5.2). 그래서 prefix 검사를 하는
+Fable 5.1 · Mythos 5.1 은 지금 바인딩을 받지 않는다 — L-34. 바인딩이 없는 모델이 검사에 걸리면 클라이언트가 400 옆에 처방
+(이 플래그를 선언하거나 재전송을 끈다)을 한 번 알린다([`reasoning-traces.md`](reasoning-traces.md) §7). 모델 수명과 달리 이
+사실이 `ModelCapabilities` 에 있는 것은 "이 모델이 `thinking.block_binding` 을 받는가" 가 요청 표면의 사실이기 때문이다(수명
+경고는 [`model-name-resolution.md`](model-name-resolution.md) §8).
 
 ---
 
@@ -307,9 +346,8 @@ terra 의 ladder 를 고치지 못한다. 약속에서 하중을 받는 것은 *
 
 설정의 능력 선언(`llm.modelCapabilities.<model>`, `aimon.llm.model-capabilities.<model>`)은
 `InMemoryModelCapabilityRegistry.withDefaultsExtendedBy` 를 거쳐 내장 표 위에 **exact** 항목으로 들어가고, 그 이름의
-행을 **패치하지 않고 전체를 대체한다** — 적지 않은 필드는 내장 행이 말하던 값이 아니라 fail-open 값으로 떨어진다.
-그렇게 떨어진 필드가 내장 행이 fail-open 이 아닌 값으로 두던 것이면 레지스트리가 만들어질 때 WARN 한 줄이 그것을 부른다.
-규칙과 거절 목록의 정본은 [`configuration-surface.md`](configuration-surface.md) 다.
+행을 패치하지 않고 **전체를 대체한다.** 적지 않은 필드가 떨어지는 값, 가린 행에 대한 WARN, 거절 목록은
+[`configuration-surface.md`](configuration-surface.md) §4 가 정본이다.
 
 ---
 
@@ -371,8 +409,8 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
   prefix 하나는 사실만 단언한다
 
 **`gpt-6*` 네 이름은 문서에서 옮겨 적은 뒤 측정했다** — `gpt-6-astra` · `gpt-6-sol` · `gpt-6-luna` · `gpt-6.1-sol`. 행은
-벤더의 "Using GPT-6" 가이드와 `gpt-6-luna` 모델 페이지가 이름으로 말한 것만 적었고, 같은 날(2026-10-14) `api.openai.com`
-에 보낸 프로브(§6.3)가 보낸 모든 값에서 일치했다. 보내지 않은 rung 은 `medium` 하나이고, 서버의 모든 거부 메시지가 그것을
+벤더의 "Using GPT-6" 가이드와 `gpt-6-luna` 모델 페이지가 이름으로 말한 것만 적었고, `api.openai.com` 프로브(§6.3)가 보낸
+모든 값에서 일치했다. 보내지 않은 rung 은 `medium` 하나이고, 서버의 모든 거부 메시지가 그것을
 열거한다. 그래서 documentation-derived 행이 아니라 측정된 행이다. 두 가지는
 여전히 이 절의 규칙을 따른다.
 
@@ -382,9 +420,7 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
 - **식별자는 문서가 준 것만 쓴다.** 그래서 prefix 가 아니라 exact 다 — 맨 `gpt-6` · `gpt-6.1` 은 모델 식별자가 아니고,
   날짜 스냅샷은 어느 페이지에도 없었다(`gpt-6-luna` 페이지의 유일한 스냅샷은 `gpt-6-luna` 자신이다)
 
-같은 계열의 **컨텍스트 창**은 `InMemoryModelContextWindowRegistry` 에 `gpt-6` prefix 하나(1,050,000)로 실려 `gpt-6.1-*`
-까지 덮는다. 이 절의 exact 규칙과 모순되지 않는다 — 창 크기는 계열 전체의 사실이고, 틀려도 prompt-too-long 복구가
-받아내는 오류다. 능력 행이 틀리면 그 요청 자체가 실패한다.
+같은 계열의 컨텍스트 창은 prefix 하나다 — 이 절의 exact 규칙과 모순되지 않는 이유는 §2.3.
 
 ### 5.5 측정을 인용하는 법
 
@@ -410,25 +446,25 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
 
 ### 6.1 OpenAI 행
 
-| 행 | 모양 | 적는 값 | 근거 | 날짜 |
-|---|---|---|---|---|
-| `gpt-5-chat` | prefix, `gpt-5` 앞 | 샘플링 `true` · effort `false` · 도구+reasoning `true` · trace 왕복 `false` — `unknown()` 과 같은 값 | 측정한 행이 아니다. 행의 일은 계열의 비-reasoning 변형이 `gpt-5` 행에 걸려 샘플링을 억제당하지 않게 하는 것이다. `gpt-5-chat-latest` 는 404(deprecated)지만 행은 그 이름 하나가 아니라 prefix 다. 모델이 없으면 행은 무해하고, 행이 없으면 비-reasoning 모델의 샘플링이 생략된다 | 404: 2026-09-09 |
-| `gpt-5` | prefix | 샘플링 `false` · effort `true` · 도구+reasoning `true` · trace 왕복 `true`. ladder 는 적지 않음 | Chat Completions(`gpt-5-nano`): `temperature` 는 `1.0` 만 받고 `0.0` 거부 — 생략이 모델이 받는 유일한 값과 같다. effort 없이 도구를 실은 요청 200 — 충돌이 없으므로 `true`. `reasoning_effort: "none"` 거부, 열거는 `minimal`·`low`·`medium`·`high`. Responses: 재생한 reasoning item 수용. ladder 는 fail-open 기본 `{MINIMAL..HIGH}` 이 측정과 맞으므로 적지 않는다 — 구멍은 계열이 아니라 terra 의 것이다 | 2026-09-09 |
-| `gpt-5.6-terra` | exact | `gpt-5` 계열의 네 플래그 + ladder `{NONE, LOW, MEDIUM, HIGH}` | `/v1/responses` 에 일곱 rung 을 하나씩 보냈다: `none`·`low`·`medium`·`high`·`xhigh`·`max` 수용, `minimal` 거부. 모든 rung 을 실제로 보낸 유일한 ladder 다. `xhigh`·`max` 는 중립 어휘에 상수가 없어 행에 없다([`request-parameters.md`](request-parameters.md)). 재생한 reasoning item 수용. `/v1/responses` 에서 `temperature: 0.0` 거부 · `1.0` 수용. 네 플래그는 계열 행과 같은 출처에서 오고 ladder 만 다르다 — trace 왕복이 `false` 로 어긋나면 이 이름이 조용히 `/v1/responses` 를 떠난다 | ladder · 재생 2026-09-09, `temperature` 2026-09-10 |
-| `gpt-6-sol` · `gpt-6-luna` | exact ×2 | `gpt-5` 계열의 네 플래그 + ladder `{NONE, LOW, MEDIUM, HIGH}` — terra 행과 같은 값 | 문서에서 옮겨 적고 측정했다(§5.4). ladder: `/v1/responses` 에 `none`·`low`·`high`·`xhigh` 수용, `minimal` 거부 — 거부 메시지는 `none`·`low`·`medium`·`high`·`xhigh`·`max` 를 열거한다. `medium` 은 보내지 않았다(열거와 가이드의 기본값). 샘플링 `false`: 기본 effort 에서 `temperature: 0.5` 거부, effort `none` 과 함께는 수용 — boolean 은 "`none` 에서만" 을 말할 수 없고 기본 effort 가 `none` 이 아니라 억제한다. trace 왕복 `true`: 도구 턴이 `encrypted_content` 를 가진 reasoning item 을 돌려주고, 재생 수용, 손상시킨 재생 거부. Chat Completions: effort 없이 도구를 실은 요청 400(`param: reasoning_effort`), `none` 과 함께는 200 | 2026-10-14 |
-| `gpt-6-astra` · `gpt-6.1-sol` | exact ×2 | `gpt-5` 계열의 네 플래그 + ladder `{LOW, MEDIUM, HIGH}` | 문서에서 옮겨 적고 측정했다(§5.4). ladder: `/v1/responses` 에 `low`·`high`·`xhigh` 수용, `none`·`minimal` 거부 — 거부 메시지는 `low`·`medium`·`high`·`xhigh`·`max` 를 열거한다. `medium` 은 보내지 않았다. 샘플링 `false`: `temperature: 0.5` 거부, `none` 이 없으므로 언제나. trace 왕복 `true`: 재생 수용 · 손상 재생 거부, sol · luna 와 같다. Chat Completions: effort 없이 도구를 실은 요청 400, `none` 도 400(*"does not support 'none' with this model"*) — 이 둘에게 Chat 의 도구 요청은 나갈 길이 없다 | 2026-10-14 |
-| `o1` · `o3` · `o4` | prefix ×3 | 샘플링 `false` · effort `true` · 도구+reasoning `true` · trace 왕복 `false` · ladder `{LOW, MEDIUM, HIGH}` | Chat Completions: `o3-mini`·`o4-mini` 의 `temperature` 는 `1.0` 수용·`0.0` 거부, `o4-mini` 는 effort 없이 도구를 실은 요청 200, `none` 거부. ladder 는 아래 exact 행과 같은 측정이다. trace 왕복 `false` 는 이 prefix 아래의 호출하지 않은 이름 — `o1-pro`, `o4-mini-deep-research` 와 앞으로의 이름 — 이 떨어지는 값이다 | 2026-09-09 |
-| 측정된 o-series 여덟 이름: `o1` `o1-2024-12-17` `o3` `o3-2025-04-16` `o3-mini` `o3-mini-2025-01-31` `o4-mini` `o4-mini-2025-04-16` | exact | prefix 행과 같고 trace 왕복 `true` | `/v1/responses` 에서 `o1`·`o3`·`o3-mini`·`o4-mini` 가 재생한 reasoning item 을 받았다. 수용이 소비라는 것은 손상 대조군이 보인다([`openai-responses-path.md`](openai-responses-path.md)). 날짜 붙은 이름은 요청에 보낸 것이 아니라 수용된 응답의 `model` 로 돌아온 이름이다 — 스냅샷을 요청하면 그 스냅샷에 닿는다는 가정 하나가 있다. ladder: `none`·`minimal`·`xhigh`·`max` 를 하나씩 보내 거부, `low` 수용, `medium`·`high` 는 서버 열거에 있다(`high` 는 `o1` 을 뺀 셋에서 따로 보냈다) | 2026-09-09 |
+| 행 | 모양 | 적는 값 | 근거 |
+|---|---|---|---|
+| `gpt-5-chat` | prefix, `gpt-5` 앞 | 샘플링 `true` · effort `false` · 도구+reasoning `true` · trace 왕복 `false` — `unknown()` 과 같은 값 | 측정한 행이 아니다. 행의 일은 계열의 비-reasoning 변형이 `gpt-5` 행에 걸려 샘플링을 억제당하지 않게 하는 것이다. `gpt-5-chat-latest` 는 404(deprecated)지만 행은 그 이름 하나가 아니라 prefix 다. 모델이 없으면 행은 무해하고, 행이 없으면 비-reasoning 모델의 샘플링이 생략된다 |
+| `gpt-5` | prefix | 샘플링 `false` · effort `true` · 도구+reasoning `true` · trace 왕복 `true`. ladder 는 적지 않음 | Chat Completions(`gpt-5-nano`): `temperature` 는 `1.0` 만 받고 `0.0` 거부 — 생략이 모델이 받는 유일한 값과 같다. effort 없이 도구를 실은 요청 200 — 충돌이 없으므로 `true`. `reasoning_effort: "none"` 거부, 열거는 `minimal`·`low`·`medium`·`high`. Responses: 재생한 reasoning item 수용. ladder 는 fail-open 기본 `{MINIMAL..HIGH}` 이 측정과 맞으므로 적지 않는다 — 구멍은 계열이 아니라 terra 의 것이다 |
+| `gpt-5.6-terra` | exact | `gpt-5` 계열의 네 플래그 + ladder `{NONE, LOW, MEDIUM, HIGH}` | `/v1/responses` 에 일곱 rung 을 하나씩 보냈다: `none`·`low`·`medium`·`high`·`xhigh`·`max` 수용, `minimal` 거부. 모든 rung 을 실제로 보낸 유일한 ladder 다. `xhigh`·`max` 는 중립 어휘에 상수가 없어 행에 없다([`request-parameters.md`](request-parameters.md)). 재생한 reasoning item 수용. `/v1/responses` 에서 `temperature: 0.0` 거부 · `1.0` 수용. 네 플래그는 계열 행과 같은 출처에서 오고 ladder 만 다르다 — trace 왕복이 `false` 로 어긋나면 이 이름이 조용히 `/v1/responses` 를 떠난다. Chat Completions 로 강제하면 도구와 함께 실은 `low` · `medium` · `high` 는 400 이다(§6.3). 행의 `supportsToolsWithReasoning: true` 는 `/v1/responses` 의 사실이고, 클라이언트는 그 요청을 바꿔 보내지 않고 보내기 전에 한 번 WARN 한다([`request-parameters.md`](request-parameters.md) §4.4) |
+| `gpt-6-sol` · `gpt-6-luna` | exact ×2 | `gpt-5` 계열의 네 플래그 + ladder `{NONE, LOW, MEDIUM, HIGH}` — terra 행과 같은 값 | 문서에서 옮겨 적고 측정했다(§5.4). ladder: `/v1/responses` 에 `none`·`low`·`high`·`xhigh` 수용, `minimal` 거부 — 거부 메시지는 `none`·`low`·`medium`·`high`·`xhigh`·`max` 를 열거한다. `medium` 은 보내지 않았다(열거와 가이드의 기본값). 샘플링 `false`: 기본 effort 에서 `temperature: 0.5` 거부, effort `none` 과 함께는 수용 — boolean 은 "`none` 에서만" 을 말할 수 없고 기본 effort 가 `none` 이 아니라 억제한다. trace 왕복 `true`: 도구 턴이 `encrypted_content` 를 가진 reasoning item 을 돌려주고, 재생 수용, 손상시킨 재생 거부. Chat Completions: effort 없이 도구를 실은 요청 400(`param: reasoning_effort`), `none` 과 함께는 200 |
+| `gpt-6-astra` · `gpt-6.1-sol` | exact ×2 | `gpt-5` 계열의 네 플래그 + ladder `{LOW, MEDIUM, HIGH}` | 문서에서 옮겨 적고 측정했다(§5.4). ladder: `/v1/responses` 에 `low`·`high`·`xhigh` 수용, `none`·`minimal` 거부 — 거부 메시지는 `low`·`medium`·`high`·`xhigh`·`max` 를 열거한다. `medium` 은 보내지 않았다. 샘플링 `false`: `temperature: 0.5` 거부, `none` 이 없으므로 언제나. trace 왕복 `true`: 재생 수용 · 손상 재생 거부, sol · luna 와 같다. Chat Completions: effort 없이 도구를 실은 요청 400, `none` 도 400(*"does not support 'none' with this model"*) — 이 둘에게 Chat 의 도구 요청은 나갈 길이 없다 |
+| `o1` · `o3` · `o4` | prefix ×3 | 샘플링 `false` · effort `true` · 도구+reasoning `true` · trace 왕복 `false` · ladder `{LOW, MEDIUM, HIGH}` | Chat Completions: `o3-mini`·`o4-mini` 의 `temperature` 는 `1.0` 수용·`0.0` 거부, `o4-mini` 는 effort 없이 도구를 실은 요청 200, `none` 거부. ladder 는 아래 exact 행과 같은 측정이다. trace 왕복 `false` 는 이 prefix 아래의 호출하지 않은 이름 — `o1-pro`, `o4-mini-deep-research` 와 앞으로의 이름 — 이 떨어지는 값이다 |
+| 측정된 o-series 여덟 이름: `o1` `o1-2024-12-17` `o3` `o3-2025-04-16` `o3-mini` `o3-mini-2025-01-31` `o4-mini` `o4-mini-2025-04-16` | exact | prefix 행과 같고 trace 왕복 `true` | `/v1/responses` 에서 `o1`·`o3`·`o3-mini`·`o4-mini` 가 재생한 reasoning item 을 받았다. 수용이 소비라는 것은 손상 대조군이 보인다([`openai-responses-path.md`](openai-responses-path.md)). 날짜 붙은 이름은 요청에 보낸 것이 아니라 수용된 응답의 `model` 로 돌아온 이름이다 — 스냅샷을 요청하면 그 스냅샷에 닿는다는 가정 하나가 있다. ladder: `none`·`minimal`·`xhigh`·`max` 를 하나씩 보내 거부, `low` 수용, `medium`·`high` 는 서버 열거에 있다(`high` 는 `o1` 을 뺀 셋에서 따로 보냈다) |
 
 ### 6.2 Anthropic 행
 
-| 행 | 모양 | 적는 값 | 근거 | 날짜 |
-|---|---|---|---|---|
-| `claude-fable-5` · `claude-opus-5` · `claude-opus-4-7` · `claude-opus-4-8` · `claude-sonnet-5` | prefix ×5 | 샘플링 `false` · `ADAPTIVE` | 샘플링: 여섯 이름(`claude-fable-5-1` 은 `claude-fable-5` prefix 에 걸린다)이 `temperature` `0.0`·`0.5` 거부 · `1.0` 수용, `top_p`(`0.9`, 그리고 `claude-opus-5`·`claude-opus-4-7` 에서 `1.0`) 거부, `top_k: 5` 거부. 방언: adaptive 200 · budgeted 400 | 샘플링 2026-09-09, 방언 2026-09-10 |
-| `claude-mythos` | prefix | 샘플링 `false` · `ADAPTIVE` | documentation-derived(§5.4). 사실도 식별자도 호출하지 않았다 | — |
-| `claude-sonnet-5-5` · `claude-opus-5-5` · `claude-haiku-5-5` | exact ×3 | 샘플링 `false` · `ADAPTIVE` · 블록 바인딩 `true` | documentation-derived(벤더 카탈로그와 이행 가이드, 2026-11). 날짜 스냅샷이 없는 고정 id 라 exact 다(`gpt-6*` 와 같은 규칙, §5.4). Sonnet 5.5 · Haiku 5.5 는 adaptive 경로와 바인딩을 라이브로 확인했고(바뀐 prefix 의 블록이 `prefix_binding_mismatch` 로 버려지고, 대조군 `error` 는 400), Opus 5.5 는 카탈로그뿐이다 — [`L-33`](../../backlog/llm-config-surface-open-items.md) | 2026-11-10 |
-| `claude-opus-4-5` · `claude-sonnet-4-5` · `claude-haiku-4-5` | prefix ×3 | `BUDGETED` 만 | `claude-sonnet-4-5` 는 deprecated 이고 2026-11-30 에 은퇴한다 — 그날까지 고정한 배포를 위해 행을 남긴다. 날짜 스냅샷과 목록에 없는 날짜 없는 별칭 모두 adaptive 400 · budgeted 200. 세 모델 모두 샘플링 파라미터를 받으므로 샘플링은 fail-open 그대로 둔다 | 방언 2026-09-10, 샘플링 수용 2026-09-09 |
-| `claude-opus-4-6` · `claude-sonnet-4-6` | prefix ×2 | `EITHER` 만 | adaptive 200 · budgeted 200. 샘플링 파라미터를 받는다. 날짜 붙은 4-6 이름은 추측한 둘이 404 여서 주장하지 않고, 나타나면 prefix 가 물려준다 | 방언 2026-09-10, 샘플링 수용 2026-09-09 |
+| 행 | 모양 | 적는 값 | 근거 |
+|---|---|---|---|
+| `claude-fable-5` · `claude-opus-5` · `claude-opus-4-7` · `claude-opus-4-8` · `claude-sonnet-5` | prefix ×5 | 샘플링 `false` · `ADAPTIVE` | 샘플링: 여섯 이름(`claude-fable-5-1` 은 `claude-fable-5` prefix 에 걸린다)이 `temperature` `0.0`·`0.5` 거부 · `1.0` 수용, `top_p`(`0.9`, 그리고 `claude-opus-5`·`claude-opus-4-7` 에서 `1.0`) 거부, `top_k: 5` 거부. 방언: adaptive 200 · budgeted 400 |
+| `claude-mythos` | prefix | 샘플링 `false` · `ADAPTIVE` | documentation-derived(§5.4). 사실도 식별자도 호출하지 않았다 |
+| `claude-sonnet-5-5` · `claude-opus-5-5` · `claude-haiku-5-5` | exact ×3 | 샘플링 `false` · `ADAPTIVE` · 블록 바인딩 `true` | 벤더 카탈로그와 이행 가이드에서 옮겨 적고 세 모델 모두 adaptive 경로와 바인딩을 라이브로 쟀다(§6.3) — 바뀐 prefix 의 블록이 `prefix_binding_mismatch` 로 버려지고 대조군 `error` 는 400, Opus 5.5 의 budgeted 는 400. 날짜 스냅샷이 없는 고정 id 라 exact 다(`gpt-6*` 와 같은 규칙, §5.4) |
+| `claude-opus-4-5` · `claude-sonnet-4-5` · `claude-haiku-4-5` | prefix ×3 | `BUDGETED` 만 | `claude-sonnet-4-5` 는 벤더가 deprecated 로 표시하고 은퇴일을 공지한 모델이다. 행은 측정된 사실이므로 남긴다 — 이름이 제공되지 않으면 서버가 404 로 답하고, 행은 그 요청의 모양을 바꾸지 않는다. 수명 경고는 [`model-name-resolution.md`](model-name-resolution.md) §8. 날짜 스냅샷과 목록에 없는 날짜 없는 별칭 모두 adaptive 400 · budgeted 200. 세 모델 모두 샘플링 파라미터를 받으므로 샘플링은 fail-open 그대로 둔다 |
+| `claude-opus-4-6` · `claude-sonnet-4-6` | prefix ×2 | `EITHER` 만 | adaptive 200 · budgeted 200. 샘플링 파라미터를 받는다. 날짜 붙은 4-6 이름은 추측한 둘이 404 여서 주장하지 않고, 나타나면 prefix 가 물려준다 |
 
 샘플링을 거부하는 모델과 adaptive 전용 모델이 같은 집합인 것은 측정된 현재 세대가 adaptive 전용 세대이기 때문이다.
 샘플링을 받으면서 budgeted 방언을 쓰는 모델도 기술할 수 있다 — 내장 표에 그런 행이 필요하지 않을 뿐이다.
@@ -440,11 +476,12 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
 | OpenAI 샘플링 · 도구 · effort `none` | `api.openai.com` `/v1/chat/completions` — `gpt-5-nano`·`o4-mini`·`o3-mini`·`gpt-4o-mini` | `gpt-5-nano`·`o4-mini`·`o3-mini` 는 `temperature: 1.0` 수용·`0.0` 거부, `gpt-4o-mini` 는 둘 다 수용. effort 없이 도구를 실은 요청은 `gpt-5-nano`·`o4-mini` 에서 200. `reasoning_effort: "none"` 은 둘 다 거부 | 2026-09-09 |
 | OpenAI reasoning item 재생 · ladder | `/v1/responses` — `o4-mini`·`o3-mini`·`o3`·`o1`·`gpt-5.6-terra`. 첫 요청은 함수 도구 하나 · `store: false` · `include: ["reasoning.encrypted_content"]` · effort `low`, 둘째 요청은 받은 reasoning item 을 함수 호출과 그 출력 앞에 재생. rung 은 하나씩 보냈다. 비용 규칙으로 `*-pro` · `*-deep-research` 이름은 호출하지 않았다 | 다섯 이름 모두 재생 수용. ladder 는 §6.1 | 2026-09-09 |
 | `gpt-5.6-terra` 샘플링 | `/v1/responses`, `temperature` 값 둘 | `0.0` 거부, `1.0` 수용 | 2026-09-10 |
-| `gpt-5.6-terra` 의 `none` — Chat Completions | `api.openai.com` `/v1/chat/completions`, `max_completion_tokens: 64`, `reasoning_effort: "none"` — `responsesApiEnabled=false` 가 보내는 모양. 도구 없이 한 번, 함수 도구 하나를 실어 한 번 | 둘 다 200 — `finish_reason: stop`, `reasoning_tokens: 0`. 행의 `NONE` 은 이 엔드포인트에서도 옳다 | 2026-10-05 |
-| `gpt-5.6-terra` 의 `low` · `medium` · `high` — Chat Completions | 같은 body 에 rung 만 바꿔, 도구 없이 한 번씩 · 함수 도구 하나를 실어 한 번씩(여섯 요청) | 도구 없이는 셋 다 200(`finish_reason: stop`, `reasoning_tokens: 0`). 도구와 함께는 셋 다 **400**, `param: reasoning_effort` — *"Function tools with reasoning_effort are not supported for gpt-5.6-terra in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."* 행의 `supportsToolsWithReasoning: true` 는 `/v1/responses` 의 사실이다(§9, L-28) | 2026-10-05 |
+| `gpt-5.6-terra` 의 `none` — Chat Completions | `api.openai.com` `/v1/chat/completions`, `max_completion_tokens: 64`, `reasoning_effort: "none"` — `endpoint: chat-completions` 가 보내는 모양. 도구 없이 한 번, 함수 도구 하나를 실어 한 번 | 둘 다 200 — `finish_reason: stop`, `reasoning_tokens: 0`. 행의 `NONE` 은 이 엔드포인트에서도 옳다 | 2026-10-05 |
+| `gpt-5.6-terra` 의 `low` · `medium` · `high` — Chat Completions | 같은 body 에 rung 만 바꿔, 도구 없이 한 번씩 · 함수 도구 하나를 실어 한 번씩(여섯 요청) | 도구 없이는 셋 다 200(`finish_reason: stop`, `reasoning_tokens: 0`). 도구와 함께는 셋 다 **400**, `param: reasoning_effort` — *"Function tools with reasoning_effort are not supported for gpt-5.6-terra in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."* 행의 `supportsToolsWithReasoning: true` 는 `/v1/responses` 의 사실이다(§6.1) | 2026-10-05 |
 | `gpt-6*` 네 이름 | raw HTTP — 이름마다 `/v1/chat/completions` 에 함수 도구 하나를 effort 없이 · `reasoning_effort: "none"` 과 함께 한 번씩, `/v1/responses` 에 rung `none`·`minimal`·`low`·`high`·`xhigh` 를 하나씩, `temperature: 0.5` 를 기본 effort 와 `none` 에서 한 번씩(astra · 6.1-sol 의 `none` 쪽은 `none` 자체로 거부되어 샘플링에 대해 말하지 않는다), 도구 + `low` 한 번. 그다음 클라이언트로 도구 턴 · 그 item 의 재생 · `encrypted_content` 끝 40자를 바꾼 재생 | §6.1. 손상 재생은 넷 모두 거부되어 재생 수용이 소비의 증거다. 클라이언트로 보낸 부분은 `OpenAIReasoningLiveTest.Gpt6Rows` 가 다시 단언한다 | 2026-10-14 |
 | Anthropic 샘플링 | `POST /v1/messages`, `max_tokens: 16`, 셀당 파라미터 하나, thinking 파라미터 없음 — 계정의 `GET /v1/models` 목록 11 모델 | §6.2. 대조군 셋: 샘플링 파라미터를 뺀 같은 body 는 거부 여섯과 수용 둘 모두 200(400 은 요청 모양 · 계정 · 헤더 탓이 아니다), `temperature: 1.0` 은 거부 여섯 모두 200(값으로 거부한다), `"temperature": null` 은 샘플링을 받는 모델에서도 400(능력 규칙이 아니라 타입 규칙이다) | 2026-09-09 |
 | Anthropic 방언 | SDK 검증이 서버 답을 가리지 않도록 raw HTTP `POST /v1/messages` — 목록의 11 모델과 목록에 없는 날짜 없는 별칭 `claude-opus-4-5`·`claude-sonnet-4-5`·`claude-haiku-4-5`. 네 모양: `thinking.type: adaptive` + `output_config.effort: low` / `thinking.type: enabled` + `budget_tokens: 1024` / adaptive 단독 / effort 단독 | §6.2. 반복 측정이 모든 칸에서 재현되었고, 400 은 `invalid_request_error`(요청 검증)라 결정적이다. adaptive 단독은 첫 모양과 같은 답이므로 400 의 원인은 `thinking.type` 이다. effort 단독은 `claude-haiku-4-5`·`claude-sonnet-4-5` 에서 400, `claude-opus-4-5` 에서 200 — 방언과 독립된 축이다(그 가드는 [`anthropic-thinking.md`](anthropic-thinking.md)). 별칭 셋은 호출되어 날짜 스냅샷으로 해석되었다. 추측한 날짜 4-6 이름 둘은 404 | 2026-09-10 |
+| 5.5 세 모델 — 방언 · 블록 바인딩 | Sonnet 5.5 · Haiku 5.5: 라이브 테스트 — 추론 턴, 바뀐 시스템 프롬프트 아래 재전송, 컴팩션 모양의 이력 재전송, 대조군 `prefix_mismatch_behavior: error`. Opus 5.5: raw 요청 셋 — adaptive + 바인딩 + 베타 헤더, 그 응답을 바뀐 시스템 프롬프트 아래 스트리밍 재전송, `thinking.type: enabled` + `budget_tokens: 1024` | 재전송은 블록 하나가 `prefix_binding_mismatch` 로 버려지며 200. 대조군 `error` 는 400(*bound to a different conversation*). Opus 5.5 budgeted 400 — 행의 `ADAPTIVE` 그대로. 바인딩 아래에서 무엇이 버려지는지는 [`reasoning-traces.md`](reasoning-traces.md) §7 | 2026-11-10 |
 
 ### 6.4 미측정 칸
 
@@ -458,9 +495,9 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
 - 날짜 붙은 `gpt-5.6-terra-*` 스냅샷 — 본 적 없다
 - `gpt-6*` 네 이름의 `medium` · `max` rung(서버 열거로만 안다), `top_p`, reasoning summary, 스트리밍. Chat Completions
   로 강제한 `gpt-6-astra` · `gpt-6.1-sol` 의 도구 요청은 나갈 길이 없다고 측정되었는데(§6.1) 클라이언트는 그 둘에 WARN
-  하지 않는다 — WARN 은 ladder 에 `none` 이 있는 행에만 걸린다
+  하지 않는다 — WARN 은 ladder 에 `none` 이 있는 행에만 걸린다([`request-parameters.md`](request-parameters.md) §4.4)
 - 그 넷 밖의 `gpt-6*` 이름과 날짜 스냅샷 — 본 적 없고 행도 없다
-- terra 의 샘플링은 `/v1/responses` 에서만 쟀다. ladder 는 Chat Completions 에서도 쟀다(§6.3, 2026-10-05) — 네 rung 모두
+- terra 의 샘플링은 `/v1/responses` 에서만 쟀다. ladder 는 Chat Completions 에서도 쟀다(§6.3) — 네 rung 모두
   도구 없이는 수용되고, 도구와 함께는 `none` 만 수용된다. 그 세 rung 의 `reasoning_tokens` 가 0 이었던 것은 한 단어짜리
   프롬프트 탓일 수 있어, Chat 에서 rung 이 실제로 추론량을 바꾸는지는 모른다
 - effort 를 싣지 않은 o-series `/v1/responses` 요청이 `encrypted_content` 를 가진 reasoning item 을 돌려주는가 — 모든
@@ -514,6 +551,9 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
 | o-series 측정을 기록만 하고 행을 바꾸지 않는다 | 대조군까지 통과한 측정을 쓰지 않으면 그 계열은 도구 호출 사이에 추론을 버리는 비용을 기록된 이유 없이 계속 낸다 |
 | 날짜 붙은 `claude-*-4-5` 이름 셋만 exact 행으로 | 목록에 없지만 호출되는 날짜 없는 별칭 — 배포가 가장 쓰기 쉬운 이름 — 이 `UNKNOWN` 으로 남는다. prefix 셋이 여섯 이름을 덮는다 |
 | effort 단독 측정을 근거로 Claude 행에 `supportsReasoningEffort` 를 적는다 | 측정된 사실이지만 그 플래그를 읽는 Anthropic 경로가 없다. 소비자 없는 단언은 적지 않는다 |
+| terra 를 고치려고 `gpt-5` prefix 행의 ladder 를 계열 교집합 `{LOW, MEDIUM, HIGH}` 로 좁힌다 | 이름 단위 행이 필요 없고 override 약속도 그대로지만, `minimal` 을 측정상 받는 `gpt-5` · `gpt-5-mini` · `gpt-5-nano` 에서 막는다. 어떤 모델도 갖지 않은 ladder 를 적는 것이고, 행은 자기가 매치하는 이름에 대한 측정된 사실을 적는다는 원칙을 뒤집는다 |
+| `registerPrefix("gpt-5.6-terra", …)` 를 `gpt-5` 앞에 둔다 | 계열 override 약속을 깨고(§4.3), 아무도 본 적 없는 날짜 스냅샷에까지 ladder 를 주장한다 |
+| 가격표가 구간 요금을 표현하게 한다 | `ModelPriceTable` SPI 가 바뀐다. 표의 값은 편의 기본값이다(§2.3, L-32) |
 
 ---
 
@@ -547,18 +587,9 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
   없어 지금 잴 수 없다
 - **두 모양을 받으면서 budgeted 쪽을 선호하는 모델이 나오면 `EITHER` 는 그 선호를 적을 자리가 없다** —
   [`llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) L-10
-- **Chat Completions 로 강제한 `gpt-5.6-terra` 는 도구 요청에 `none` 말고는 실측된 길이 없다.** `responsesApiEnabled` 가
-  설정 키가 되면서(`llm.openai.responsesApiEnabled` · `aimon.llm.openai.responses-api-enabled`) 그 조합이 운영자 경로로
-  내려왔고, `none` 칸은 2026-10-05 에 쟀다(200, §6.3). 그 옆도 같은 날 쟀다 — effort 를 적지 않은 도구 요청은 400 으로
-  실측되어 있었고(2026-09-10), `low` · `medium` · `high` 를 도구와 함께 실은 요청도 셋 다 400 이다(§6.3). 행의
-  `supportsToolsWithReasoning: true` 는 `/v1/responses` 에서 잰 사실이라 클라이언트는 Chat 에서도 그 rung 을 도구와 함께
-  그대로 내보낸다. 행과 요청 로직은 바꾸지 않았고, 클라이언트가 그 요청을
-  내보내기 전에 한 번 WARN 한다(`OpenAILlmClient.reportForcedChatToolsWithoutNone`) — 바꿔 보내지 않기로 한 결정은
-  [`llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) L-28
-- **`claude-opus-5-5` 행은 카탈로그뿐이다.** adaptive 200 · budgeted 400 을 잰 적이 없다 —
-  [`llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) L-33
-- **Fable 5.1 · Mythos 5.1 도 prefix 검사를 하지만 블록 바인딩을 말하지 않는다.** 그 prefix 가 5.0 모델까지 덮기 때문이다 —
+- **Fable 5.1 · Mythos 5.1 도 prefix 검사를 하지만 블록 바인딩을 말하지 않는다.** 그 prefix 가 5.0 모델까지 덮기 때문이다(§3.3) —
   L-34
+- **형제 표의 알려진 한계** — Haiku 5.5 의 구간 요금(L-32), 적지 않은 창 · 가격 행(L-35). 내용은 §2.3
 - **나머지 미측정은 항목이 아니라 §6.4 의 빈 칸이다**
 
 ---
@@ -567,12 +598,13 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
 
 | 파일 | 무엇을 확인하나 |
 |---|---|
-| `llm/capability/ModelCapabilities.java` | 일곱 필드의 뜻, `unknown()` 값과 그 도출, 빌더 시드 리터럴, 집합 ladder 의 거절 규칙 |
+| `llm/capability/ModelCapabilities.java` | 여덟 필드의 뜻, `unknown()` 값과 그 도출, 빌더 시드 리터럴, 집합 ladder 의 거절 규칙 |
 | `llm/capability/ModelCapabilityRegistry.java` | `capabilitiesOf` / `resolve`, `EMPTY`, `resolve` 의 never-null 계약 |
 | `llm/capability/InMemoryModelCapabilityRegistry.java` | 조회 순서와 대소문자 무시, `builderWithDefaults()` 의 행 · 등록 순서 · 행 옆 측정 주석, exact 행이 prefix override 를 가리는 동작, `withDefaultsExtendedBy` |
 | `llm/capability/ThinkingDialect.java` | 네 상수, 행 전용 값의 불변식 |
 | `llm/capability/package-info.java` | fail-open · overridable 두 규칙과 그 대가 |
 | `llm/ModelContextWindowRegistry.java`, `llm/cost/ModelPriceTable.java` | 형제 레지스트리와 total 뷰 유무 |
+| `llm/InMemoryModelContextWindowRegistry.java`, `llm/cost/InMemoryModelPriceTable.java` | 형제 표의 prefix 내장 행과 그 주석(계열 단위 사실, 구체적인 prefix 의 순서, Haiku 5.5 구간 요금), 창 표의 기본 한도와 가격표의 폴백 없음(§2.3) |
 | `llm/capability/ModelCapabilitiesTest.java`, `llm/capability/InMemoryModelCapabilityRegistryTest.java` (test) | 플래그별 `unknown()` 고정, 빌더 기본값 = `unknown()`, 조회 · 제자리 교체 · exact 가림 |
 | `aimon-llm-openai/…/OpenAIConfig.java`, `aimon-llm-anthropic/…/AnthropicConfig.java` | `modelCapabilityRegistry` 주입과 기본값, Anthropic 동등성에서 레지스트리를 빼는 이유 |
 | `aimon-llm-openai/…/OpenAILlmClient.java`, `aimon-llm-anthropic/…/AnthropicLlmClient.java` | `capabilitiesFor` 방어 조회와 두 보고 signature |
@@ -592,6 +624,6 @@ prefix 를 공유하는 형제의 측정은 요청 표면에 대한 증거가 �
 - [`openai-responses-path.md`](openai-responses-path.md) — trace 왕복에 따른 엔드포인트 라우팅, reasoning summary 게이트, 경로 전제의 측정
 - [`reasoning-traces.md`](reasoning-traces.md) — trace 캡처와 재전송
 - [`model-name-resolution.md`](model-name-resolution.md) — 조회 키가 되는 모델 이름이 정해지는 곳
-- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — L-2 · L-10 · L-11
+- [`../../backlog/llm-config-surface-open-items.md`](../../backlog/llm-config-surface-open-items.md) — L-10 · L-11 · L-32 · L-34 · L-35
 - [`../../migration/rename-maps.md`](../../migration/rename-maps.md) — `ModelCapabilities.lowestReasoningEffort()` → `acceptedReasoningEfforts()`
 - [`../../features/llm/llm-provider-development-guide.md`](../../features/llm/llm-provider-development-guide.md) — `LlmClient` SPI 의 정본

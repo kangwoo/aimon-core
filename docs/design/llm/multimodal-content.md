@@ -166,8 +166,8 @@ MIME 을 가진 `FileInput` 은 이미지 블록이 된다.
 
 **텍스트 문서의 `media_type` 은 늘 `text/plain` 이다.** 블록의 MIME 이 `text/markdown` · `text/html` · `text/csv` 여도
 그렇다. API 가 텍스트 source 에 받는 값은 `text/plain` 하나뿐이고(SDK 스키마도 상수다), 원래 MIME 을 실으면 400
-(`media_type: Input should be 'text/plain'`)이다 — 2026-10-05 에 네 타입을 라이브로 재서 확인했다. SDK 는 보내기 전에
-스키마를 검사하지 않으므로 이 규칙을 지키는 것은 변환기다. 파일명은 `title` 로 간다.
+(`media_type: Input should be 'text/plain'`)이다. 네 텍스트 타입(`text/plain` · `text/markdown` · `text/html` · `text/csv`)을 실제로
+보내 확인한 결과다. SDK 는 보내기 전에 스키마를 검사하지 않으므로 이 규칙을 지키는 것은 변환기다. 파일명은 `title` 로 간다.
 
 ### 6.2 OpenAI — 텍스트 문서는 텍스트로, 바이너리 문서는 거부
 
@@ -201,15 +201,18 @@ Chat Completions 변환기(`OpenAIMessageConverter`):
 | 소비자 | 블록을 어떻게 다루나 |
 |---|---|
 | `JsonSessionSnapshotCodec` (`subagent.task.codec`) | 블록별 JSON 인코딩 — `text` / `image`(+`source`: `base64` \| `url`) / `document`. 바이너리는 표준 base64 문자열로 싣는다. 모르는 블록 타입은 `SessionSnapshotCodecException`. 복원은 `Message.restore(...)`. 메시지의 reasoning 배열은 [`reasoning-traces.md`](reasoning-traces.md) |
-| `MessageStripper` (`agent.compact`) | 컴팩션 요약 호출 전에 이미지는 `[image]`, 문서는 `[document]` 자리표시로 치환 — 요약 프롬프트에 원본 바이트를 다시 태우지 않는다. 컴팩션 전체는 [`../agent-execution/compaction.md`](../agent-execution/compaction.md) |
-| `MessageRedactor` (`memory.redaction`) | 메모리 파생 큐의 레닥션 게이트. `TextContentBlock` 의 텍스트만 레닥션하고 비텍스트 블록은 그대로 둔다 |
-| `HeuristicTokenEstimator` · `TikTokenEstimator` | 이미지 **1500**, 문서 **1000** 토큰 고정. 실제 비용은 해상도·페이지 수에 달렸으므로 안전한 상한을 쓴다 |
+| `MessageStripper` (`agent.compact`) | 컴팩션 요약 호출 전에 이미지는 `[image]`, 문서는 `[document]` 자리표시로 치환 — 요약 프롬프트에 원본 바이트를 다시 태우지 않는다. 컴팩션 전체는 [`../agent-execution/compaction.md`](../agent-execution/compaction.md). 트레이스는 전부 버린다 — [`reasoning-traces.md`](reasoning-traces.md) §3.3 |
+| `MessageRedactor` (`memory.redaction`) | 메모리 파생 큐의 레닥션 게이트. `TextContentBlock` 의 텍스트만 레닥션하고 비텍스트 블록은 그대로 둔다. 추론 payload 는 게이트 밖 — [`reasoning-traces.md`](reasoning-traces.md) §3.4. 게이트 자체는 [`../memory/peer-memory.md` §6.5](../memory/peer-memory.md#65-redactionpolicy-pii--시크릿-차단) |
+| `HeuristicTokenEstimator` · `TikTokenEstimator` | 이미지 **1500**, 문서 **1000** 토큰 고정. 실제 비용은 해상도·페이지 수에 달렸으므로 안전한 상한을 쓴다. 트레이스는 0 으로 센다 — [`reasoning-traces.md`](reasoning-traces.md) §3.5 |
 
 ### 7.1 코덱은 블록을 손으로 매핑한다
 
 `ContentBlock` 계층은 다형 타입이고 기본 생성자·세터가 없다(프로젝트의 불변 규약). 그래서 Jackson 자동 매핑 대신
 **코덱이 손으로 매핑**한다. 그 대가로 저장 형식이 우연한 필드 이름이 아니라 명시적 스키마가 되고, 사람이 읽을 수
 있는 base64 로 남는다.
+
+이 표의 블록 JSON 이 전사 메시지 인코딩의 정본이다 — 문서 최상위 형식(v1/v2)은
+[`../session/session-log.md` §9.1](../session/session-log.md#91-형식).
 
 ---
 
@@ -288,5 +291,7 @@ core 경로는 `modules/aimon-core/src/main/java/at/aimon/core/` 기준, provide
 - [`streaming.md`](streaming.md) — 응답 쪽 전송
 - [`cancellation.md`](cancellation.md) — 같은 `LlmClient` 표면의 다른 확장
 - [`../agent-execution/compaction.md`](../agent-execution/compaction.md) — `MessageStripper` 가 블록을 자리표시로 바꾸는 이유
+- [`../memory/peer-memory.md`](../memory/peer-memory.md) — `MessageRedactor` 가 서는 레닥션 게이트(§6.5)
+- [`../session/session-log.md`](../session/session-log.md) — 전사 문서의 최상위 형식(v1/v2)
 - [`../../overview/architecture.md`](../../overview/architecture.md) — LLM 계층의 위치
 - [`../../features/llm/llm-provider-development-guide.md`](../../features/llm/llm-provider-development-guide.md) — 새 provider 가 지켜야 할 변환 계약
