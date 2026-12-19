@@ -611,10 +611,13 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 그리고 openai-java 를 올릴 때마다 — `openai-java-client-okhttp` 의 `OkHttpClient.kt` 를 이 전송과 다시 대조한다
 (인터셉터 · 타임아웃 헤더 · 리다이렉트 · 오류 래핑). 6번의 점검과 같은 자리다.
 
-**재대조가 밀려 있다 (2026-12-19).** openai-java 는 4.78.1 에서 4.101.0 으로 올랐지만 그동안 `OkHttpClient.kt` 와 이 전송의
-대조는 기록되지 않았다. 4.101.0 에서는 6번의 `close()` 점검만 했고, 인터셉터 · 타임아웃 헤더 · 리다이렉트 · 오류 래핑 대조는
-남아 있다([`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.7 (e) 의
-목록이 대조할 자리다).
+**재대조 (2026-12-19).** openai-java 4.101.0 의 어댑터(`OkHttpClient` · `OkHttpClientKt`)를 바이트코드로 이 전송과 대조했다.
+같다 — `retryOnConnectionFailure(false)`, 리다이렉트, 네 timeout 과 요청별 덮어쓰기, per-host 한도, 두
+`X-Stainless-*-Timeout` 헤더(이미 있으면 넣지 않음), `IOException` → `OpenAIIoException("Request failed")`, 닫을 때 풀 비우기와
+캐시 닫기. 4.78.1 이후 어댑터에 생긴 것은 셋이고 모두 `OpenAIConfig` 가 노출하지 않는 표면이다 — 프록시 인증
+(`Proxy-Authorization` 보존 · CONNECT 가드), mTLS(X.509) 전송, `RequestOptions.disableTelemetry`(참이면 timeout 헤더를 뺀다.
+이 모듈은 설정하지 않는다). Azure `api-key` 인터셉터(`addNetworkInterceptor`)는 그대로 있고 여기는 여전히 복제하지 않았다 —
+이 항목의 결정은 그대로 열려 있다. 목록은 [`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.7 (e).
 
 ---
 

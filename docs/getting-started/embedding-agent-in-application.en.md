@@ -509,8 +509,8 @@ aimon:
   startup then fails, with a message that names the quotes. The CLI has no such limit because it can read the
   parser's original scalar — one collision, answered differently by the two surfaces.
 
-  On the three families the built-in table marks `BUDGETED` (`claude-opus-4-5` · `claude-sonnet-4-5` (deprecated,
-  retires 2026-11-30) · `claude-haiku-4-5`), `auto` sends the budget dialect, and **the budget comes from the
+  On the three families the built-in table marks `BUDGETED` (`claude-opus-4-5` · `claude-sonnet-4-5` (retired
+  2026-11-30) · `claude-haiku-4-5`), `auto` sends the budget dialect, and **the budget comes from the
   call's `ReasoningEffort`** — the middle rung, 4096, when none is set. That budget meets the same ceiling as
   `thinking-budget-tokens` just below. When the agent definition sets no `model.maxTokens`, `max_tokens` is
   `AnthropicConfig`'s default of 16000, so 4096 goes out as is. On an agent that sets `model.maxTokens` to 4096

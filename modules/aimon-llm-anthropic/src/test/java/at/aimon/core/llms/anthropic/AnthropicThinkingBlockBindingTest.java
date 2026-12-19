@@ -648,13 +648,14 @@ class AnthropicThinkingBlockBindingTest {
         @Test
         @DisplayName("a deprecated model is warned about once across two requests, and the request still goes out")
         void deprecatedModelWarnsOnce() {
-            final AnthropicLlmClient client = client(config("claude-sonnet-4-5", AnthropicThinkingMode.OFF).build());
+            final AnthropicLlmClient client = client(
+                    config("claude-mythos-preview", AnthropicThinkingMode.OFF).build());
 
             final JsonNode body = send(client, LlmModel.builder().build());
             send(client, LlmModel.builder().build());
 
-            assertThat(body.get("model").asText()).isEqualTo("claude-sonnet-4-5");
-            assertThat(warnings()).singleElement().asString().contains("2026-11-30").contains("claude-sonnet-5-5");
+            assertThat(body.get("model").asText()).isEqualTo("claude-mythos-preview");
+            assertThat(warnings()).singleElement().asString().contains("deprecated").contains("claude-fable-5-1");
         }
 
         @Test
@@ -665,7 +666,7 @@ class AnthropicThinkingBlockBindingTest {
             send(client, LlmModel.builder().name("claude-sonnet-4-5-20250929").build());
 
             assertThat(warnings()).singleElement().asString().contains("claude-sonnet-4-5-20250929")
-                    .contains("deprecated");
+                    .contains("retired");
         }
     }
 }

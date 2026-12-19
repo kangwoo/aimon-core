@@ -461,8 +461,8 @@ public final class InMemoryModelCapabilityRegistry implements ModelCapabilityReg
                 // nested), and claude-sonnet-4-20250514 -- AnthropicConfig's default model until #116 measured it
                 // unserved on 2026-09-11 -- does not start with claude-sonnet-4-5, so it stays undescribed. The
                 // default then moved to claude-sonnet-4-5 and has since moved to claude-sonnet-5-5 (exact row at the
-                // top of this method); claude-sonnet-4-5 is deprecated, retires 2026-11-30, and keeps its measured
-                // row so a deployment that pins it still resolves until then.
+                // top of this method); claude-sonnet-4-5 retired on 2026-11-30 and keeps its measured row -- it is a
+                // fact about that name, costs nothing to keep, and the server's 404 is what such a request meets.
                 .registerPrefix("claude-opus-4-5", BUDGETED_DIALECT_ONLY)
                 .registerPrefix("claude-sonnet-4-5", BUDGETED_DIALECT_ONLY)
                 .registerPrefix("claude-haiku-4-5", BUDGETED_DIALECT_ONLY)
