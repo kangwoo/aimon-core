@@ -464,7 +464,7 @@ llm:
 | `adaptive` | `thinking: {"type": "adaptive"}` 와 `output_config.effort` — 현 세대 모델의 방언 |
 | `auto` | capability 표가 이 모델이 말한다고 적은 방언. 여러 Claude 모델을 도는 배포가 설정 하나로 갈 수 있는 값이다 |
 
-내장 표가 `BUDGETED` 로 적은 세 가족(`claude-opus-4-5` · `claude-sonnet-4-5`(deprecated, 2026-11-30 은퇴) ·
+내장 표가 `BUDGETED` 로 적은 세 가족(`claude-opus-4-5` · `claude-sonnet-4-5`(2026-11-30 은퇴) ·
 `claude-haiku-4-5`)에서 `auto` 는 예산 방언을 보내고, **그 예산은 호출의 `ReasoningEffort` 에서 나온다** — 적지
 않았으면 가운데 칸인 4096 이다. 그 예산에도 아래 `thinkingBudgetTokens` 의 상한이 똑같이 걸린다. 에이전트 정의가
 `model.maxTokens` 를 적지 않았으면 `max_tokens` 는 `AnthropicConfig` 의 기본값 16000 이라 4096 은 그대로 나간다.

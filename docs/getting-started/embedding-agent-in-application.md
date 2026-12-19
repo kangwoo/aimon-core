@@ -483,7 +483,7 @@ aimon:
   넘기기 때문이며, 그때 기동은 실패하고 메시지가 이 따옴표를 알려 줍니다. CLI 는 파서가 읽은 원문을 볼 수
   있어 이 제약이 없습니다 — 같은 충돌에 두 표면이 다르게 답하는 자리입니다.
 
-  내장 표가 `BUDGETED` 로 적은 세 가족(`claude-opus-4-5` · `claude-sonnet-4-5`(deprecated, 2026-11-30 은퇴) ·
+  내장 표가 `BUDGETED` 로 적은 세 가족(`claude-opus-4-5` · `claude-sonnet-4-5`(2026-11-30 은퇴) ·
   `claude-haiku-4-5`)에서 `auto` 는 예산 방언을 보내고, **그 예산은 호출의 `ReasoningEffort` 에서 나옵니다** —
   적지 않았으면 가운데 칸인 4096 입니다. 그 예산에도 바로 아래 `thinking-budget-tokens` 의 상한이 똑같이 걸립니다.
   에이전트 정의가 `model.maxTokens` 를 적지 않았으면 `max_tokens` 는 `AnthropicConfig` 의 기본값 16000 이라 4096 은

@@ -39,8 +39,8 @@ import at.aimon.core.llm.capability.ModelCapabilityRegistry;
 public final class AnthropicConfig {
 
     // The vendor's current Sonnet, described by the capability table's exact claude-sonnet-5-5 row. The previous
-    // default, claude-sonnet-4-5 (measured served on 2026-09-11, #116), is deprecated and retires on 2026-11-30;
-    // pinning it still works until then and logs a deprecation warning (AnthropicModelLifecycle).
+    // default, claude-sonnet-4-5, retired on 2026-11-30 (measured 404 on 2026-12-19); pinning it logs a retirement
+    // warning (AnthropicModelLifecycle) and the server refuses the request.
     private static final String DEFAULT_MODEL = "claude-sonnet-5-5";
     // Room for the thinking the default model does on its own: Sonnet 5.5 thinks adaptively by default (effort high),
     // even under thinkingMode OFF, and thinking tokens count against max_tokens. 4096 could be spent on thinking alone

@@ -12,10 +12,10 @@ class AnthropicModelLifecycleTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"claude-sonnet-4-5", "claude-sonnet-4-5-20250929", "Claude-Sonnet-4-5"})
-    @DisplayName("claude-sonnet-4-5 and its snapshot are deprecated, naming the date and the successor")
-    void sonnetFourFiveIsDeprecated(String name) {
-        assertThat(AnthropicModelLifecycle.warningFor(name)).get().asString().contains(name).contains("deprecated")
-                .contains("2026-11-30").contains("claude-sonnet-5-5");
+    @DisplayName("claude-sonnet-4-5 and its snapshot are retired, naming a current model")
+    void sonnetFourFiveIsRetired(String name) {
+        assertThat(AnthropicModelLifecycle.warningFor(name)).get().asString().contains(name).contains("retired")
+                .contains("claude-sonnet-5-5").doesNotContain("deprecated");
     }
 
     @Test

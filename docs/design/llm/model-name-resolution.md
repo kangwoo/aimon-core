@@ -495,18 +495,23 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
   반복하지 않는다([`request-parameters.md`](request-parameters.md) §5).
 - **prefix 로, 대소문자를 접어 비교한다.** 날짜 스냅샷이 별칭의 항목에 걸리게 하려는 것이다. 각 prefix 는 활성 모델에 닿지
   않음을 확인해 고른다 — `claude-sonnet-4-2025` · `claude-opus-4-2025` 는 은퇴한 `-20250514` 스냅샷에만 걸리고 `claude-opus-4-5`
-  에는 걸리지 않는다. `claude-3-` 은 3.x 전체가 은퇴해 안전하다. `claude-mythos-preview` 는 `claude-mythos-5` · `claude-mythos-5-1`
+  에는 걸리지 않는다. `claude-sonnet-4-5` 는 `claude-sonnet-4-6` 에도 5.x 이름에도 닿지 않는다. `claude-3-` 은 3.x 전체가
+  은퇴해 안전하다. `claude-mythos-preview` 는 `claude-mythos-5` · `claude-mythos-5-1`
   에 닿지 않는다.
 - **두 등급.** deprecated 는 아직 제공되는 이름이다 — 공지된 은퇴일이 있으면 그 날짜를, 없으면 미공지라고 말하고 후속 모델을
-  이름한다. 항목은 `claude-sonnet-4-5`(벤더가 은퇴일을 공지했다)와 `claude-mythos-preview`(은퇴일 미공지)다. retired 는 404 를
-  말하고 현재 모델을 권한다(4.0 · 4.1 세대, 4.0 의 날짜 스냅샷, 3.x · 2.x). 벤더 카탈로그가 Active 로 적는 `claude-haiku-4-5` ·
+  이름한다. 항목은 `claude-mythos-preview`(은퇴일 미공지) 하나다. retired 는 404 를 말하고 현재 모델을 권한다(이전 기본
+  모델 `claude-sonnet-4-5`, 4.0 · 4.1 세대, 4.0 의 날짜 스냅샷, 3.x · 2.x). 항목은 벤더가 은퇴시킨 뒤 404 를 실제로 확인하고
+  deprecated 에서 retired 로 옮긴다 — 표는 날짜를 비교하지 않으므로 옮기는 일은 저절로 일어나지 않는다. `claude-sonnet-4-5` 는
+  2026-12-19 에 `404 not_found_error`(*"It was retired on 2026-11-30"*)를 확인하고 옮겼다. 벤더 카탈로그가 Active 로 적는 `claude-haiku-4-5` ·
   `claude-opus-4-5` 는 표에 없다.
 - **클라이언트 기본 모델은 표에 없다.** `AnthropicConfigTest` 가 기본 모델이 이 표에 걸리지 않음을 단언한다(§4).
 - **수명은 능력이 아니다.** `ModelCapabilities` 에 `deprecated` · `retiresOn` 필드를 두지 않는다. 그 타입은 두 클라이언트가 읽는
   provider 중립 요청 표면 기술자이고 수명은 요청 표면의 사실이 아니다. 필드를 더하면 `ModelCapabilityDeclaration`, CLI yaml, 스타터
   프로퍼티, `ShadowedBuiltInRow` 로 번진다. 그래서 표는 `aimon-llm-anthropic` 의 package-private 클래스 `AnthropicModelLifecycle`
   하나이고, 설정에서 선언할 수 없다.
-- **OpenAI 클라이언트에는 같은 표가 없다.** 두지 않은 이유는 확인 필요.
+- **OpenAI 클라이언트에는 같은 표가 없다.** 이 표는 Anthropic 기본 모델을 옮기는 작업의 범위 안에서 그 클라이언트에만
+  들어왔다. OpenAI 쪽에 두지 않기로 한 설계 판단은 기록되지 않았다 — OpenAI 의 은퇴 모델을 알릴 필요가 생기면 같은 모양의
+  표를 그 모듈에 둘 수 있다(수명은 능력이 아니므로 중립 타입이 아니라 클라이언트 모듈의 몫이다).
 
 ---
 
@@ -538,7 +543,7 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 | 모델 없는 예시와 id 를 적은 예시를 함께 둔다 | id 쪽이 위 문제를 그대로 갖는다. 쓸모 있는 절반 — 언제 id 를 적는가 — 는 주석에 접었다 |
 | 예시에 placeholder(`<model-id>`)를 적는다 | 요청에 닿는 값이라 복사되면 쓰인 그대로 보내져 별칭처럼 실패한다 |
 | 불일치에 기동을 거부한다 | 사용자 정의 이름과 프록시된 이름은 기동되어야 한다 |
-| provider 에 따라 에이전트를 자동으로 고른다 | 범위에서 제외했다. 설계상 이유는 확인 필요. 번들 선택은 `agent.name` 하나로 남는다 |
+| provider 에 따라 에이전트를 자동으로 고른다 | 기동 검사를 만든 작업의 범위에서 제외되었다(말하고 경고하되 거부하지 않는 두 안만 범위였다). 설계상 기각 이유는 기록되지 않았다. 번들 선택은 `agent.name` 하나로 남고, 검사는 바꿀 값을 처방한다(§7.4) |
 | 이름만 보는 규칙(관문 B 만) | OpenAI 호환 게이트웨이 뒤의 `claude-*` 라는 문서화된 경로에 매 기동 거짓 경보를 낸다 |
 | 두 벤더 호스트를 모두 "게이트웨이가 아님" 으로 본다 | 정당한 해석이 없는 절반은 관문 A 의 3 으로 채택했다. 나머지 절반은 Anthropic 의 OpenAI SDK 호환 엔드포인트에 거짓 경보를 낸다 |
 | 이름의 벤더와 실효 호스트를 소유한 벤더를 비교한다 | 현실적인 입력에 같은 답을 내면서 상태가 더 많고, 출하 에이전트가 OpenAI 호스트에 남은 경우(3)에 침묵한다 |
@@ -585,8 +590,6 @@ Each request carries these names; `llm.model` does not replace them. <remedies> 
 
 ## 11. 남은 것
 
-- **`claude-sonnet-4-5` 가 공지된 은퇴일 뒤에 실제로 404 로 답하는지 재지 않았다.** 수명 표(§8)는 그 이름을 deprecated
-  로 분류하고, 표는 날짜를 비교하지 않는다([L-37](../../backlog/llm-config-surface-open-items.md)).
 - **관문 A 의 3 밖 provider/호스트 불일치는 침묵한다**(§7.1 의 수용한 거짓 음성). 첫 요청에서 실패하고, 모델 검사로는 그
   이유를 이름할 수 없어 이 검사의 범위에 두지 않았다. 백로그에 등록하지 않았다.
 - **OpenAI API 가 `claude-*` 이름에 무엇을 답하는지 측정하지 않았다.** 경고 문구는 그 답에 기대지 않는다(Anthropic 방향만

@@ -486,7 +486,7 @@ The four values of `thinkingMode`. Case does not matter.
 | `adaptive` | `thinking: {"type": "adaptive"}` plus `output_config.effort` — the current generation's dialect |
 | `auto` | Whichever dialect the capability table says this model speaks. The value that lets one setting serve a deployment running several Claude models |
 
-On the three families the built-in table marks `BUDGETED` (`claude-opus-4-5` · `claude-sonnet-4-5` (deprecated, retires
+On the three families the built-in table marks `BUDGETED` (`claude-opus-4-5` · `claude-sonnet-4-5` (retired
 2026-11-30) · `claude-haiku-4-5`), `auto` sends the budget dialect, and **the budget comes from the call's
 `ReasoningEffort`** — the middle rung, 4096, when none is set. That budget meets the same ceiling as
 `thinkingBudgetTokens` below. When the agent definition sets no `model.maxTokens`, `max_tokens` is `AnthropicConfig`'s

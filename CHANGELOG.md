@@ -7,6 +7,20 @@ Central is versioned independently).
 
 ## [Unreleased]
 
+### Changed: `claude-sonnet-4-5` is warned about as retired, not deprecated
+
+The vendor retired `claude-sonnet-4-5` on 2026-11-30; a request naming it was measured answering `404 not_found_error` on
+2026-12-19. `AnthropicModelLifecycle` now lists it with the retired names, so a deployment that pins it (or one of its
+dated snapshots) logs "is retired; requests to it fail with 404 not_found_error" once instead of a retirement date in the
+future tense. Still a warning, never a refusal; the capability, context-window and price rows stay. Move to
+`claude-sonnet-5-5`, the default since 0.3.4.
+
+### Changed: two OpenAI `reasoningSummary` warnings say "is set on this request"
+
+`reasoningSummaryOffResponsesPath@<model>` and `reasoningSummaryWithResponsesDisabled@<model>` said the summary "is
+configured"; the value can come from the client configuration, an agent definition or a subagent's inheritance, so they
+now say "is set on this request", like the other divergence reports. Signatures are unchanged.
+
 ## [0.3.5] - 2026-12-16
 
 ### Added: turns a shutdown cut are continued after a restart or on a peer

@@ -309,8 +309,8 @@ abort 객체는 **자기 호출의 레버만** 쥔다. 브릿지가 레버를 �
 ### 4.7 근거 사실 — SDK 와 OkHttp 에서 확인한 것
 
 이 절의 사실은 openai-java 4.78.1 · anthropic-java 2.71.0 · OkHttp 5.5.0 · Okio 3.18.1 의 소스에서 확인했다. 현재
-빌드(openai-java 4.101.0 · anthropic-java 3.8.0 · OkHttp 5.5.1)에서는 (b) 의 두 사실만 다시 확인했다. SDK 를 올릴 때
-다시 볼 자리는 (b) 와 (e) 다 — 백로그 [6번](../../backlog/interrupt-open-items.md) ·
+빌드(openai-java 4.101.0 · anthropic-java 3.8.0 · OkHttp 5.5.1)에서는 (b) 의 두 사실과 (e) 의 목록을 바이트코드로 다시
+확인했다. SDK 를 올릴 때 다시 볼 자리는 (b) 와 (e) 다 — 백로그 [6번](../../backlog/interrupt-open-items.md) ·
 [8번](../../backlog/interrupt-open-items.md).
 
 - **(a) body close 가 교차 스레드에서 실패하는 이유** — HTTP/1.1 chunked body 를 닫으면 OkHttp 는 남은 chunk 를
@@ -344,8 +344,11 @@ abort 객체는 **자기 호출의 레버만** 쥔다. 브릿지가 레버를 �
   복제한 것: `retryOnConnectionFailure(false)`(재시도는 SDK 몫), 리다이렉트 따르기, `Timeout` 의 네 timeout,
   `newBuilder()` 로 요청별 timeout 덮어쓰기, per-host dispatcher 한도를 전체 한도로, `X-Stainless-Read-Timeout` ·
   `X-Stainless-Timeout` 헤더, `IOException` → `OpenAIIoException("Request failed")`, 응답을 받은 뒤의 어떤 실패에서도 응답을 닫음.
-  복제하지 않은 것: proxy · SSL · 풀 · hostname verifier 옵션(`OpenAIConfig` 에 없다), Azure cross-origin `api-key`
-  리다이렉트 인터셉터(SDK `internal`, 백로그 [8번](../../backlog/interrupt-open-items.md))
+  복제하지 않은 것: proxy · 프록시 인증(`Proxy-Authorization` 보존) · SSL · mTLS(X.509) 전송 · 풀 · hostname verifier
+  옵션(`OpenAIConfig` 에 없다), `RequestOptions` 의 `disableTelemetry`(어댑터는 이 값이 참이면 두 `X-Stainless-*-Timeout`
+  헤더를 빼지만 이 모듈은 그 옵션을 설정하지 않으므로 늘 싣는 쪽과 같다), Azure cross-origin `api-key` 리다이렉트
+  인터셉터(SDK `internal`, 백로그 [8번](../../backlog/interrupt-open-items.md)). 어댑터의 WebSocket 경로는 이 전송이
+  `WebSocketClient` 가 아니므로 대상이 아니다
 
 ---
 

@@ -1,4 +1,4 @@
-# LLM 설정 표면 — 등록 항목 37건 (열림 10 · 닫힘 27)
+# LLM 설정 표면 — 등록 항목 37건 (열림 9 · 닫힘 28)
 
 출처는 #46 이다 — 모델 capability 표를 CLI yaml 과 스타터 프로퍼티에서 확장할 수 있게 한 작업.
 설계는 옛 `model-capability-config-key.md`(지금은 [`../design/llm/configuration-surface.md`](../design/llm/configuration-surface.md)) 이고,
@@ -2185,6 +2185,14 @@ fail with 404" 라는 WARN 을 받는다. 문장이 지난 날짜를 미래형�
 **처방은 적용해 보지 않았다 (규칙 다섯).** 과금되는 라이브 요청이 하나 필요하다.
 
 **언제 다시 볼까.** 다음에 Anthropic 라이브 테스트를 돌릴 때.
+
+### 닫힘 (2026-12-19)
+
+쟀다 — `POST /v1/messages` 에 `claude-sonnet-4-5`, `max_tokens: 16` 한 번. 답은 `404 not_found_error`, 메시지 *"model:
+claude-sonnet-4-5 was not found. It was retired on 2026-11-30."* 대조군 `claude-sonnet-5-5` 는 같은 body 로 200 이다.
+`AnthropicModelLifecycle` 에서 `claude-sonnet-4-5` 를 retired 로 옮겼다 — 그 이름(과 날짜 스냅샷)에는 이제 "is retired;
+requests to it fail with 404" 경고가 나간다. 능력 · 컨텍스트 창 · 가격 행은 남긴다(측정된 사실이고 남겨도 비용이 없다).
+설계 문서는 [`model-name-resolution.md`](../design/llm/model-name-resolution.md) §8.
 
 ## 관련 문서
 
