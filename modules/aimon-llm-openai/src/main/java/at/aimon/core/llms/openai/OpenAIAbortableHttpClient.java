@@ -28,6 +28,7 @@ import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.EventListener;
 import okhttp3.HttpUrl;
+import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -61,12 +62,15 @@ import okio.BufferedSink;
  * <p>
  * Everything else replicates what {@code com.openai.client.okhttp.OkHttpClient} does for the settings this module
  * uses: {@code retryOnConnectionFailure(false)} (retries are the SDK's), redirects followed, the four timeouts from
- * {@link Timeout}, a per-request timeout override through {@code newBuilder()}, the per-host dispatcher limit raised
- * to the overall one, the {@code X-Stainless-*-Timeout} headers, {@code IOException} wrapped as
- * {@code OpenAIIoException("Request failed")}, and a response closed on any failure after it was received. Not
- * replicated, because nothing on {@code OpenAIConfig} reaches them: proxies, SSL, pool sizing, hostname verification,
- * and the Azure cross-origin {@code api-key} redirect interceptor. This class is an {@code HttpClient} only, not a
- * {@code WebSocketClient}: the SDK's realtime services would refuse it, and this module has none.
+ * {@link Timeout}, a per-request timeout override through {@code newBuilder()}, the per-host dispatcher limit raised to
+ * the overall one, the {@code X-Stainless-*-Timeout} headers, {@code IOException} wrapped as {@code
+ * OpenAIIoException("Request failed")}, a response closed on any failure after it was received, and the network
+ * interceptor that drops {@code Authorization} and {@code api-key} from a redirect to another origin (an Azure OpenAI
+ * key travels in {@code api-key}, which OkHttp does not know is a credential and would otherwise carry across the
+ * redirect). Not replicated, because nothing on {@code OpenAIConfig} reaches them: proxies and proxy authentication,
+ * SSL and mTLS, pool sizing, hostname verification, and {@code RequestOptions.disableTelemetry}. This class is an
+ * {@code HttpClient} only, not a {@code WebSocketClient}: the SDK's realtime services would refuse it, and this module
+ * has none.
  */
 final class OpenAIAbortableHttpClient implements HttpClient {
 
@@ -74,6 +78,8 @@ final class OpenAIAbortableHttpClient implements HttpClient {
 
     private static final String READ_TIMEOUT_HEADER = "X-Stainless-Read-Timeout";
     private static final String REQUEST_TIMEOUT_HEADER = "X-Stainless-Timeout";
+    private static final String AUTHORIZATION_HEADER = "Authorization";
+    private static final String API_KEY_HEADER = "api-key";
 
     private final okhttp3.OkHttpClient okHttpClient;
     private final OpenAIAbortRegistry registry;
@@ -86,7 +92,8 @@ final class OpenAIAbortableHttpClient implements HttpClient {
                 // The SDK's RetryingHttpClient handles retries if the user enabled them.
                 .retryOnConnectionFailure(false).followRedirects(true).followSslRedirects(true)
                 .connectTimeout(timeout.connect()).readTimeout(timeout.read()).writeTimeout(timeout.write())
-                .callTimeout(timeout.request()).eventListener(inFlight).build();
+                .callTimeout(timeout.request()).addNetworkInterceptor(OpenAIAbortableHttpClient::dropKeysAcrossOrigins)
+                .eventListener(inFlight).build();
         // Every request goes to the same host, so the per-host limit is raised to the overall one, as the SDK does.
         okHttpClient.dispatcher().setMaxRequestsPerHost(okHttpClient.dispatcher().getMaxRequests());
     }
@@ -188,6 +195,24 @@ final class OpenAIAbortableHttpClient implements HttpClient {
                 log.debug("OpenAI transport cache did not close cleanly: {}", e.getMessage());
             }
         }
+    }
+
+    /**
+     * Drops the credential headers from a request that a redirect has taken to another origin — scheme, host or port
+     * different from the request the call started with. OkHttp itself strips only {@code Authorization} on such a
+     * redirect; {@code api-key} is the header an Azure OpenAI key travels in, and the SDK's own adapter strips both.
+     */
+    static Response dropKeysAcrossOrigins(Interceptor.Chain chain) throws IOException {
+        final Request request = chain.request();
+        final HttpUrl original = chain.call().request().url();
+        final HttpUrl current = request.url();
+        final boolean sameOrigin = original.scheme().equals(current.scheme()) && original.host().equals(current.host())
+                && original.port() == current.port();
+        if (sameOrigin) {
+            return chain.proceed(request);
+        }
+        return chain
+                .proceed(request.newBuilder().removeHeader(AUTHORIZATION_HEADER).removeHeader(API_KEY_HEADER).build());
     }
 
     private static String abortKey(HttpRequest request) {

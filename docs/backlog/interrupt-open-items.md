@@ -1,4 +1,4 @@
-# 중단·재시도가 남긴 열린 항목 — 등록 항목 11건 (열림 8 · 닫힘 3)
+# 중단·재시도가 남긴 열린 항목 — 등록 항목 11건 (열림 7 · 닫힘 4)
 
 [`design/agent-execution/interrupt.md`](../design/agent-execution/interrupt.md) 가 `IMPLEMENTED` 로
 닫힌 뒤에도 남은 항목들이다. **열림/닫힘의 정본은 이 문서다** — 설계 문서 §14 는 왜 미뤘는지의 근거를
@@ -568,7 +568,8 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 [`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.7 (b) · §9.
 
 **언제 다시 볼까** — openai-java 를 올릴 때마다 `openai-java-client-okhttp` 의 `OkHttpClient.kt` 에서
-`Response.toHttpResponse()` 의 `close()` 가 여전히 `body!!.close()` 인지 본다. 아니게 되는 날 자체 전송을 지운다.
+`Response.toHttpResponse()` 의 `close()` 가 여전히 `body!!.close()` 인지 본다. 아니게 되는 날 자체 전송을 지운다. 같은 자리에서
+자체 전송이 복제한 목록([`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.7 (e))도 어댑터와 다시 대조한다.
 
 **재확인 (2026-12-19).** openai-java 4.101.0 의 `OkHttpClientKt$toHttpResponse$1.close()` 도 여전히 `body!!.close()` 다
 (바이트코드로 확인). 자체 전송은 그대로 둔다.
@@ -593,7 +594,7 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 
 ---
 
-## 8. 자체 OpenAI 전송은 Azure 의 cross-origin `api-key` 리다이렉트를 복제하지 않았다 — **열림 (결정 대기)**
+## 8. 자체 OpenAI 전송은 Azure 의 cross-origin `api-key` 리다이렉트를 복제하지 않았다 — **닫힘** *(2026-12-19)*
 
 **무엇을** — Azure OpenAI 가 지원 배포인지 확인한다. 그렇다면 SDK 어댑터의 `apiKeyRedirectInterceptor`(cross-origin
 리다이렉트에서 `api-key` 헤더를 떼는 네트워크 인터셉터)와 같은 것을 `OpenAIAbortableHttpClient` 에 넣는다. 아니면
@@ -619,6 +620,14 @@ JUnit 이 상위 클래스의 것을 먼저 돌리므로 그 시점에 서브클
 이 모듈은 설정하지 않는다). Azure `api-key` 인터셉터(`addNetworkInterceptor`)는 그대로 있고 여기는 여전히 복제하지 않았다 —
 이 항목의 결정은 그대로 열려 있다. 목록은 [`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.7 (e).
 
+
+**닫음 (2026-12-19).** 결정(메인테이너): 인터셉터를 넣는다. `OpenAIAbortableHttpClient` 가 어댑터와 같은 규칙의 네트워크
+인터셉터(`dropKeysAcrossOrigins`)를 단다 — 현재 요청의 scheme · host · port 가 호출을 시작한 요청과 다르면 `Authorization` 과
+`api-key` 를 뗀다. 어댑터의 프록시 자격 증명 처리는 이 모듈에 프록시 설정이 없어 옮기지 않았다.
+`OpenAIAbortableHttpClientRedirectTest` 가 두 로컬 서버 사이의 307 로 고정한다 — 다른 origin 으로는 두 헤더가 가지 않고 같은
+origin 안에서는 둘 다 간다. 인터셉터를 빼면 다른 origin 쪽에 `api-key` 가 그대로 도착해 테스트가 실패하는 것도 확인했다(OkHttp 는
+`Authorization` 만 뗀다). 어댑터와의 재대조는 6번의 점검과 함께 계속한다 — 목록은
+[`design/llm/cancellation.md`](../design/llm/cancellation.md#47-근거-사실--sdk-와-okhttp-에서-확인한-것) §4.7 (e).
 ---
 
 ## 9. Chat Completions 의 `finish_reason` 뒤 끊김은 usage 없는 정상 응답이다 — **열림 (결정됨이되 재검토 트리거 대기)**
