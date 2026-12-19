@@ -122,13 +122,13 @@ llm:
 #                                      #            warns -- declare it under `modelCapabilities` above. On
 #                                      #            the three budgeted claude-*-4-5 families the budget is
 #                                      #            `reasoningEffort`'s (4096 when unset) and is clamped
-#                                      #            like the one below: max_tokens 4096 sends 4095, one
-#                                      #            token left for the answer, with a WARN
+#                                      #            like the one below: an agent whose max_tokens is 4096
+#                                      #            sends 4095, one token left for the answer, with a WARN
 #                                      # `extended` here rather than `auto` so this block boots as written:
 #                                      #   the budget line below is legal under that one mode only. Uncomment
 #                                      #   `auto` instead and the budget line has to go with it.
 #    thinkingBudgetTokens: 4000        # `extended` ONLY: any other mode fails at startup. >= 1024, and it
-#                                      #   is clamped below the request's max_tokens (4096 when the agent
+#                                      #   is clamped below the request's max_tokens (16000 when the agent
 #                                      #   definition sets no `model.maxTokens` -- the bundled agents set
 #                                      #   40000 -- and a larger number is sent as max_tokens - 1 with a WARN).
 #                                      #   Raising that ceiling is the agent definition's `model.maxTokens`,

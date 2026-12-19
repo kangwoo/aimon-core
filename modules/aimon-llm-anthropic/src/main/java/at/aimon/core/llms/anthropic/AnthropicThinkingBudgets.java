@@ -60,11 +60,10 @@ import at.aimon.core.llm.ReasoningEffort;
  * certain to reject.
  *
  * <p>
- * In {@link AnthropicThinkingMode#ADAPTIVE} it is a ladder-to-ladder mapping and barely a mapping at all — but onto
- * <em>this SDK's</em> ladder, not the API's: {@code OutputConfig.Effort} here offers {@code low}/{@code medium}/
- * {@code high}/{@code max}, while the current API also has {@code xhigh}. The top of the vendor's range is unreachable
- * for two independent reasons — nothing in the neutral ladder sits above {@code HIGH}, and {@code xhigh} is not in
- * this SDK version at all. The one real loss is {@code MINIMAL} and {@code LOW} collapsing onto {@code low}, because
+ * In {@link AnthropicThinkingMode#ADAPTIVE} it is a ladder-to-ladder mapping and barely a mapping at all. The vendor's
+ * ladder ({@code OutputConfig.Effort}: {@code low}/{@code medium}/{@code high}/{@code xhigh}/{@code max}) goes above
+ * {@code high}, but nothing in the neutral ladder sits above {@code HIGH}, so the top of the vendor's range is not
+ * reached. The one real loss is {@code MINIMAL} and {@code LOW} collapsing onto {@code low}, because
  * Anthropic's ladder starts there.
  *
  * <p>

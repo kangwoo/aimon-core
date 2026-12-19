@@ -540,7 +540,7 @@ HTTP 호출 abort 는 본질적으로 노드 로컬이다 — OkHttp `Call` 은 
   개념을 공유할 요구가 생기면 `at.aimon.core.base` 로 옮기는 편이 중립적이지만, 그 요구가 아직 없다(백로그 미등록)
 - **`LlmCancellation.onCancel` 의 등록 해제** — `CancellationSignal` 처럼 `Registration` 을 돌려주게 하면 짧게 사는
   등록을 뗄 수 있지만 공개 SPI 변경이다. 지금은 브릿지가 레버를 바꿔 끼우고 abort 객체가 자기 호출만 쥐므로(§4.5)
-  필요가 없다(백로그 미등록)
+  필요가 없다 — [11번](../../backlog/interrupt-open-items.md)
 - **Responses 경로의 취소 동작 실측** — 로컬 전송 위에서는 실측됐고(§4.1) 라이브 호출로는 지나가 보지 않았다 —
   [RD-9](../../backlog/reasoning-delta-stream-open-items.md)
 - **abort/close 분리가 남긴 것** — openai-java 업스트림 제안, backoff sleep 중의 취소 간극, 자체 전송의 Azure 대응,

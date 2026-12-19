@@ -106,16 +106,15 @@ public final class ModelCapabilities {
      * gap in it rather than a floor. The thinking dialect is {@link ThinkingDialect#UNKNOWN}, which is the only one of
      * the eight that is not a permission at all: both real dialects are a 400 on the model that speaks <em>only</em>
      * the other, so the fail-open value here has to be the <em>absence</em> of the fact rather than one of its values.
-     * A reasoning summary is <em>allowed</em>, which is the same rule reaching the opposite boolean from
-     * {@link #supportsReasoningEffort()}: a summary is only ever on a request because somebody set it, so withholding
-     * it would be the fail-closed half. That default is also never consulted for a model nobody has described —
-     * the parameter exists only on OpenAI's Responses endpoint, which a request reaches only when
-     * {@link #supportsReasoningTraceRoundTrip()} is {@code true}, and that flag's own fail-open value is
-     * {@code false}. So this one's job is to state what the rows that already exist mean, and they mean the summary
-     * is accepted. A thinking block binding is <em>not</em> sent, because no caller ever asks for one: the client
-     * adds it of its own accord, so sending it to a model nobody has described would be inventing a field. Changing
-     * any of these silently changes the wire for every deployment
-     * running a model no registry describes, which is why a test asserts each one individually.
+     * A reasoning summary is <em>allowed</em>, which is the same rule reaching the opposite boolean from {@link
+     * #supportsReasoningEffort()}: a summary is only ever on a request because somebody set it, so withholding it would
+     * be the fail-closed half. Under the automatic endpoint choice a model nobody has described never reaches the
+     * Responses endpoint (that needs {@link #supportsReasoningTraceRoundTrip()}, whose fail-open value is {@code
+     * false}), but a client configured with {@code OpenAiEndpoint.RESPONSES} sends every model there, so this default
+     * is read for undescribed models too and their requests carry the summary that was set. A thinking block binding is
+     * <em>not</em> sent, because no caller ever asks for one: the client adds it of its own accord, so sending it to a
+     * model nobody has described would be inventing a field. Changing any of these silently changes the wire for every
+     * deployment running a model no registry describes, which is why a test asserts each one individually.
      *
      * @return the fail-open descriptor (never null)
      */

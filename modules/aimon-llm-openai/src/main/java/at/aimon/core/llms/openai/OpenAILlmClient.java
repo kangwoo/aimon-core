@@ -501,16 +501,16 @@ public class OpenAILlmClient implements LlmClient, AutoCloseable {
         }
         if (config.getEndpoint() == OpenAiEndpoint.AUTO) {
             reportDivergence("reasoningSummaryOffResponsesPath@" + modelName,
-                    "reasoningSummary {} is configured but {} is not routed to the Responses API (it does not "
+                    "reasoningSummary {} is set on this request but {} is not routed to the Responses API (it does not "
                             + "support the reasoning trace round trip), and Chat Completions has no reasoning.summary "
                             + "parameter. Nothing is asked for and no reasoning text streams.",
                     requestedSummary.get(), modelName);
             return;
         }
         reportDivergence("reasoningSummaryWithResponsesDisabled@" + modelName,
-                "reasoningSummary {} is configured but this client's endpoint is CHAT_COMPLETIONS, so {} goes to "
-                        + "Chat Completions, which has no reasoning.summary parameter. Nothing is asked for and no "
-                        + "reasoning text streams. Set the endpoint to AUTO or RESPONSES to act on it.",
+                "reasoningSummary {} is set on this request but this client's endpoint is CHAT_COMPLETIONS, so {} "
+                        + "goes to Chat Completions, which has no reasoning.summary parameter. Nothing is asked for "
+                        + "and no reasoning text streams. Set the endpoint to AUTO or RESPONSES to act on it.",
                 requestedSummary.get(), modelName);
     }
 
