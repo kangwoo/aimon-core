@@ -1,4 +1,4 @@
-# LLM 설정 표면 — 등록 항목 37건 (열림 9 · 닫힘 28)
+# LLM 설정 표면 — 등록 항목 37건 (열림 8 · 닫힘 29)
 
 출처는 #46 이다 — 모델 capability 표를 CLI yaml 과 스타터 프로퍼티에서 확장할 수 있게 한 작업.
 설계는 옛 `model-capability-config-key.md`(지금은 [`../design/llm/configuration-surface.md`](../design/llm/configuration-surface.md)) 이고,
@@ -2007,6 +2007,11 @@ function tools, use /v1/responses or set reasoning_effort to 'none'."*(`param: r
 으로 거절하므로, 클라이언트는 샘플링 값을 어디서 오든 싣지 않는다 — `temperature` 키도 받아서 범위만 검사하고 보내지
 않는다([`configuration-surface.md`](../design/llm/configuration-surface.md) §3.3, [`request-parameters.md`](../design/llm/request-parameters.md) §3.4).
 위의 "클라이언트 폴백" 과 `[0.95, 1.0]` 창이라는 전제는 더 이상 없고, 키를 더해도 실을 곳이 없다. 닫을지는 아직 정하지 않았다.
+
+### 닫힘 (2026-12-19)
+
+결정(메인테이너): 닫는다. Anthropic 에는 샘플링 키를 더하지 않는다 — 클라이언트가 어떤 샘플링 값도 보내지 않으므로 키가 갈
+곳이 없다. `aimon.llm.anthropic.top-p` 는 계속 모르는 키로 거절된다. API 가 다시 샘플링을 받게 되면 새 항목으로 연다.
 
 ---
 

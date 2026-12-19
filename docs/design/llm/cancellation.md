@@ -260,13 +260,11 @@ SDK 는 `maxRetries(0)`, 재시도는 게이트웨이(그 sleep 은 취소를 �
   오버로드로 부른 호출이 이것이다), SDK 직접 호출 — 은 어댑터의 동기 `execute` 로 그대로 가므로 슬롯을 쓰지 않고
   스레드도 갈아타지 않는다
 - OpenAI 의 자체 전송은 `HttpClient` 이지 `WebSocketClient` 가 아니다. SDK 의 realtime 서비스는 이 전송을
-  `UnsupportedOperationException` 으로 거부한다 — 이 모듈에 realtime 사용은 없다. Azure 의 cross-origin `api-key`
-  리다이렉트 인터셉터(SDK `internal`)도 복제하지 않았다(백로그 [8번](../../backlog/interrupt-open-items.md))
+  `UnsupportedOperationException` 으로 거부한다 — 이 모듈에 realtime 사용은 없다
 - OpenAI 의 **비취소 호출도** 이 자체 전송을 지난다 — `none()` 으로 부른 블로킹·스트리밍 호출 모두. 이 모듈이 넘기는
-  설정에서는 SDK 어댑터와 동작이 같지만(behaviourally equivalent) 같은 코드는 아니다: 위의 Azure 인터셉터가 없고,
-  SDK 를 올려도 어댑터에 들어온 수정을 물려받지 않는다. 그래서 openai-java 를 올릴 때마다
-  `openai-java-client-okhttp` 의 OkHttp 어댑터를 이 전송과 다시 대조한다 — 대조할 목록은 §4.7 (e) 다(백로그
-  [6번](../../backlog/interrupt-open-items.md) · [8번](../../backlog/interrupt-open-items.md))
+  설정에서는 SDK 어댑터와 동작이 같지만(behaviourally equivalent) 같은 코드는 아니다: SDK 를 올려도 어댑터에 들어온
+  수정을 물려받지 않는다. 그래서 openai-java 를 올릴 때마다 `openai-java-client-okhttp` 의 OkHttp 어댑터를 이 전송과 다시 대조한다 — 대조할 목록은 §4.7 (e) 다(백로그
+  [6번](../../backlog/interrupt-open-items.md))
 
 ### 4.5 abort 객체 — 호출 하나의 상태 기계
 
@@ -310,8 +308,7 @@ abort 객체는 **자기 호출의 레버만** 쥔다. 브릿지가 레버를 �
 
 이 절의 사실은 openai-java 4.78.1 · anthropic-java 2.71.0 · OkHttp 5.5.0 · Okio 3.18.1 의 소스에서 확인했다. 현재
 빌드(openai-java 4.101.0 · anthropic-java 3.8.0 · OkHttp 5.5.1)에서는 (b) 의 두 사실과 (e) 의 목록을 바이트코드로 다시
-확인했다. SDK 를 올릴 때 다시 볼 자리는 (b) 와 (e) 다 — 백로그 [6번](../../backlog/interrupt-open-items.md) ·
-[8번](../../backlog/interrupt-open-items.md).
+확인했다. SDK 를 올릴 때 다시 볼 자리는 (b) 와 (e) 다 — 백로그 [6번](../../backlog/interrupt-open-items.md).
 
 - **(a) body close 가 교차 스레드에서 실패하는 이유** — HTTP/1.1 chunked body 를 닫으면 OkHttp 는 남은 chunk 를
   100 ms 데드라인으로 소켓에서 **읽어** 버린다(`discard`). 그 read 는 소비 스레드의 read 와 같은 소켓 `AsyncTimeout`
@@ -341,14 +338,14 @@ abort 객체는 **자기 호출의 레버만** 쥔다. 브릿지가 레버를 �
 
 - **(e) OpenAI 자체 전송이 어댑터에서 복제한 것과 복제하지 않은 것** — 이 목록이 §4.4 "behaviourally equivalent"
   주장의 근거이자 SDK 를 올릴 때의 재대조 목록이다.
-  복제한 것: `retryOnConnectionFailure(false)`(재시도는 SDK 몫), 리다이렉트 따르기, `Timeout` 의 네 timeout,
-  `newBuilder()` 로 요청별 timeout 덮어쓰기, per-host dispatcher 한도를 전체 한도로, `X-Stainless-Read-Timeout` ·
-  `X-Stainless-Timeout` 헤더, `IOException` → `OpenAIIoException("Request failed")`, 응답을 받은 뒤의 어떤 실패에서도 응답을 닫음.
-  복제하지 않은 것: proxy · 프록시 인증(`Proxy-Authorization` 보존) · SSL · mTLS(X.509) 전송 · 풀 · hostname verifier
-  옵션(`OpenAIConfig` 에 없다), `RequestOptions` 의 `disableTelemetry`(어댑터는 이 값이 참이면 두 `X-Stainless-*-Timeout`
-  헤더를 빼지만 이 모듈은 그 옵션을 설정하지 않으므로 늘 싣는 쪽과 같다), Azure cross-origin `api-key` 리다이렉트
-  인터셉터(SDK `internal`, 백로그 [8번](../../backlog/interrupt-open-items.md)). 어댑터의 WebSocket 경로는 이 전송이
-  `WebSocketClient` 가 아니므로 대상이 아니다
+  - 복제한 것: `retryOnConnectionFailure(false)`(재시도는 SDK 몫), 리다이렉트 따르기, `Timeout` 의 네 timeout, `newBuilder()` 로
+    요청별 timeout 덮어쓰기, per-host dispatcher 한도를 전체 한도로, `X-Stainless-Read-Timeout` · `X-Stainless-Timeout` 헤더,
+    `IOException` → `OpenAIIoException("Request failed")`, 응답을 받은 뒤의 어떤 실패에서도 응답을 닫음, 다른 origin(scheme ·
+    host · port)으로 가는 리다이렉트에서 `Authorization` 과 `api-key` 를 떼는 네트워크 인터셉터. OkHttp 는 `Authorization` 만 떼고
+    Azure OpenAI 의 키가 실리는 `api-key` 는 자격 증명으로 알지 못한다 — 어댑터의 인터셉터는 Kotlin `internal` 이라 같은 규칙을 이 전송에 다시 썼다.
+  - 복제하지 않은 것: proxy · 프록시 인증(`Proxy-Authorization` 보존) · SSL · mTLS(X.509) 전송 · 풀 · hostname verifier
+    옵션(`OpenAIConfig` 에 없다), `RequestOptions` 의 `disableTelemetry`(어댑터는 이 값이 참이면 두 `X-Stainless-*-Timeout`
+    헤더를 빼지만 이 모듈은 그 옵션을 설정하지 않으므로 늘 싣는 쪽과 같다). 어댑터의 WebSocket 경로는 이 전송이 `WebSocketClient` 가 아니므로 대상이 아니다
 
 ---
 
@@ -546,9 +543,8 @@ HTTP 호출 abort 는 본질적으로 노드 로컬이다 — OkHttp `Call` 은 
   필요가 없다 — [11번](../../backlog/interrupt-open-items.md)
 - **Responses 경로의 취소 동작 실측** — 로컬 전송 위에서는 실측됐고(§4.1) 라이브 호출로는 지나가 보지 않았다 —
   [RD-9](../../backlog/reasoning-delta-stream-open-items.md)
-- **abort/close 분리가 남긴 것** — openai-java 업스트림 제안, backoff sleep 중의 취소 간극, 자체 전송의 Azure 대응,
-  Chat Completions 의 `finish_reason` 뒤 usage 정책 — [`interrupt-open-items.md`](../../backlog/interrupt-open-items.md)
-  6~9번
+- **abort/close 분리가 남긴 것** — openai-java 업스트림 제안, backoff sleep 중의 취소 간극, Chat Completions 의
+  `finish_reason` 뒤 usage 정책 — [`interrupt-open-items.md`](../../backlog/interrupt-open-items.md) 6 · 7 · 9번
 
 ---
 

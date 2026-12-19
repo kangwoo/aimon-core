@@ -15,6 +15,14 @@ dated snapshots) logs "is retired; requests to it fail with 404 not_found_error"
 future tense. Still a warning, never a refusal; the capability, context-window and price rows stay. Move to
 `claude-sonnet-5-5`, the default since 0.3.4.
 
+### Fixed: the OpenAI transport no longer carries `api-key` across a redirect to another origin
+
+`aimon-llm-openai` sends requests through its own OkHttp transport (so a cancelled call can cut its connection), and that
+transport did not copy the SDK adapter's network interceptor that drops credential headers when a redirect leaves the
+origin. OkHttp strips only `Authorization` on such a redirect, so an Azure OpenAI key in `api-key` would have followed
+it. The transport now drops `Authorization` and `api-key` whenever a redirect changes scheme, host or port, like the
+SDK's adapter; same-origin redirects keep both.
+
 ### Changed: two OpenAI `reasoningSummary` warnings say "is set on this request"
 
 `reasoningSummaryOffResponsesPath@<model>` and `reasoningSummaryWithResponsesDisabled@<model>` said the summary "is
