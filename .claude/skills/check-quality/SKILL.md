@@ -11,22 +11,13 @@ Run the full quality pipeline for the AIMON project.
 
 ## Steps
 
-1. **Format check**
+1. **Quality gate** — format check, Checkstyle, javadoc ratchet, test-classpath versions, unit tests
+   (`@Tag("docker")` / `@Tag("packaging")` are excluded by `test` itself) and the BOM's `verifyBom`
    ```bash
-   ./gradlew checkFormat
+   ./gradlew checkAll
    ```
 
-2. **Checkstyle**
-   ```bash
-   ./gradlew checkStyle
-   ```
-
-3. **Tests** (excluding infra-dependent tests)
-   ```bash
-   ./gradlew test -x :aimon-filesystem-gridfs:test -x :aimon-filesystem-s3:test
-   ```
-
-4. **Coverage report**
+2. **Coverage report**
    ```bash
    ./gradlew jacocoTestReport
    ```

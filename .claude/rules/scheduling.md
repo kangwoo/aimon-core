@@ -19,14 +19,14 @@ paths:
 | *(unit)* **Turn** | `AgentExecutionRequest` / `AgentExecutionResult`, `ExecutionBudget` · `BudgetTracker` (not turn-exclusive — see below) | `TurnId` (addressing only, **not persisted**) | One user input |
 | *(unit)* **Iteration** | One ReAct pass (LLM call → tool execution → observation) | — | Inside a turn |
 
-## Critical: turn / iteration / execution are not interchangeable
+## turn / iteration / execution are not interchangeable
 - **turn** = the processing of one user input in a session (`executor.execute(runtime, request)`); **iteration** = one ReAct pass; **execution** = one agent run in general, which **may have no session**.
 - A turn is one *kind* of execution, not a synonym for it. When describing something both paths share — cancellation signals, budget trackers — write `execution`, never `turn`.
 - `ExecutionBudget` / `BudgetTracker` apply **per execution unit (turn or fork)**, not per session (session totals live in `SessionTotals`). "Turn or fork" is exhaustive, not a hedge: `new BudgetTracker(` appears in exactly **2** main-source places — `OrcaAgentExecutor` (turn) and `DefaultSubagentExecutor` (fork). (grep returns 3; the third is example code inside `BudgetTracker`'s own javadoc.)
 - `assistant turn` / `user turn` are allowed — the qualifier makes them LLM message-role vocabulary. A bare `turn` always means one user input.
 - Full rule: `docs/overview/glossary.md` §4 › 실행 단위.
 
-## Critical: session ≠ live session (1 : 0..N)
+## session ≠ live session (1 : 0..N)
 - A `SessionRecord` is the durable aggregate keyed by `SessionId`; a `LiveSession` is the node-local handle that runs turns against it.
 - One session may have **zero** live sessions (nobody is talking to it) and may be served by **many** over time (idle-TTL eviction, restart, cross-node handoff).
 - State that must survive those events belongs to the record, not the handle — this is why `SessionTotals` and `budgetOverride` live on the `SessionRecord` in `at.aimon.core.agent.session.store`. A live session writes both back as one pair through `SessionRecordStore.setTotalsAndBudgetOverride`.
@@ -35,11 +35,11 @@ paths:
 - "Conversation" is still a legitimate word — it means the **LLM message exchange** (`getConversationHistory()`, "Conversation compacted"), never a lifetime.
 - See `docs/overview/glossary.md` for the full lifetime table and the distinct meanings of "session" in this codebase.
 
-## Critical: Application-Level Components
+## Application-Level Components
 - `SchedulingEngine`, `ScheduledTaskManager`, `RoutineExecutor` are **application-scoped (long-lived)**
 - **Never close scheduling components when an `AgentRuntime` is destroyed**
 
-## Critical: AgentRuntime is Agent-Scoped (NOT Session-Scoped)
+## AgentRuntime is Agent-Scoped (NOT Session-Scoped)
 - `AgentRuntime` lifetime is bound to `(Agent, discriminator)`, not to a session.
 - `AgentRuntimeId` is derived deterministically: `agent:<name>` or `agent:<name>:<discriminator>`. Use `AgentRuntimeId.from(Agent)` / `from(Agent, String)` factories. `generate()` does NOT exist.
 - `LiveSession.close()` must NOT call `AgentRuntime.close()` — the runtime is shared across the agent's sessions.

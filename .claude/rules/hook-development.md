@@ -47,8 +47,7 @@ on one.
 
 The declarative layer honours exactly the same four. `AbstractDeclarativeShellHook#vetoResult` maps
 exit 2 to `block()` on `onStart` and `preCompact` and to `deny()` on `permissionRequest`;
-`DeclarativePreToolHook` maps it inline to `block()` for `preTool`. `onStart` gained its declarative
-veto only recently — before that a declarative `onStart` hook could not veto at all.
+`DeclarativePreToolHook` maps it inline to `block()` for `preTool`.
 
 ## Feedback
 
@@ -123,8 +122,7 @@ for side effects only. Wiring one up is a feature, not a bug fix.
 - Exit **2** vetoes with stderr as the reason (Claude Code parity), on the events that own a decision
   channel: `preTool` / `onStart` / `preCompact` block, `permissionRequest` denies. Elsewhere it is
   logged and the event proceeds. Any other non-zero exit is allowed — a broken script must not become
-  a silent gatekeeper — **except 126 and 127**, which the next rule reads as "not run". `onStart` is
-  the newest of the four: a declarative `onStart` hook previously had no veto at all.
+  a silent gatekeeper — **except 126 and 127**, which the next rule reads as "not run".
 - **No answer is a veto too (fail-closed).** On those four events a shell handler whose command
   never produced an exit status — no execution environment, an unavailable one, a skill directory
   that could not be staged for `AIMON_SKILL_DIR` (`STAGING_FAILED`), a timeout, a shell failure, an
@@ -180,8 +178,7 @@ for side effects only. Wiring one up is a feature, not a bug fix.
     and the execution's thread waits for it, per hook and summed over a chain, which is why the
     guide says to keep report hooks' timeouts short. The wait holds against **every** sender of a
     thread interrupt — `Task.stop`, a workflow stop, `shutdownNow()` from a router or the subagent
-    manager closing — so shutdown waits on a running report command too; that is a change against
-    `v0.3.1` and is in the CHANGELOG as one.
+    manager closing — so shutdown waits on a running report command too.
   - *The context getter is a separate thing, and is for hooks written in code.* **Which answer an
     event's context gives is decided by the context type, not the firing site.** A gate context
     returns the signal always; a report context returns it through

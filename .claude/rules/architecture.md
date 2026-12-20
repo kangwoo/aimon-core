@@ -9,7 +9,9 @@ paths:
 ## Dependency Direction
 - `aimon-core` defines interfaces and abstractions only — never depends on implementation modules
 - Implementation modules (`aimon-llm-*`, `aimon-filesystem-*`, etc.) depend on core via `implementation()`
-- CLI assembles implementations — it is the only module allowed to depend on multiple implementation modules
+- Only two modules may depend on multiple implementation modules: the CLI, which assembles them, and
+  `aimon-spring-boot-starter`, which declares them `compileOnly` behind `@ConditionalOnClass` so each
+  slice activates only when the host puts that module on the classpath
 
 ## Module Boundary Enforcement
 - Use `implementation()` (not `api()`) for `project(":aimon-core")` in all implementation modules — exception: facade/aggregator modules whose purpose is re-exporting a public API surface (`aimon-bootstrap`, `aimon-spring-boot-starter`) use `api()`, and a `java-platform` BOM uses `constraints { api(...) }`. A facade re-exports *every* module whose types appear in its own signatures, not only core — `aimon-bootstrap` has `api(project(":aimon-session-routing"))` alongside core because `AimonStack` returns `SessionRouter`. See `.claude/rules/code-style.md`
@@ -20,14 +22,14 @@ paths:
 ## Package Naming Convention
 - Core interfaces: `at.aimon.core.{domain}.*` (e.g., `at.aimon.core.llm.LlmClient`)
 - Concrete in-tree implementations live alongside the interface as `at.aimon.core.{domain}.impl.*`
-  (e.g. `at.aimon.core.filesystem.impl.local.LocalFileSystem`). Direct imports of `*.impl`
-  from outside the same domain are discouraged — depend on the interface and let DI / a registry
-  pick the implementation.
+  (e.g. `at.aimon.core.filesystem.impl.local.LocalFileSystem`). Do not import `*.impl` from outside
+  the same domain — depend on the interface and let DI / a registry pick the implementation. ArchUnit
+  enforces this for `agent`, `workflow`, `filesystem`, `shell` and `environment`
+  (`PackageDependencyArchitectureTest`).
 - External-module implementations (`aimon-llm-openai`, `aimon-filesystem-gridfs`, ...) keep their
   own package namespace.
-- Tool implementations: `at.aimon.core.tools.{category}.*` (the legacy `at.aimon.core.ext.tools.*`
-  namespace was retired in the Stage 6 refactor; ArchUnit's `extPackageIsDecommissioned` rule
-  prevents reintroduction).
+- Tool implementations: `at.aimon.core.tools.{category}.*` (ArchUnit's `extPackageIsDecommissioned` rule
+  forbids `at.aimon.core.ext..`).
 
 ## Adding a New Module
 1. Create `modules/aimon-{name}/build.gradle.kts`

@@ -23,14 +23,14 @@ git diff
 ## Review Checklist
 
 ### Conventions
-- [ ] `class` over `record` (immutable classes with builder pattern)
+- [ ] `class` over `record` (immutable classes with builder pattern) — except `GenericTool` input DTOs, which are `record`s
 - [ ] Logger: `private static final Logger log` (lowercase)
 - [ ] Import order: java > javax > jakarta > org > com > (blank) > at.aimon.*
 - [ ] `Objects.requireNonNull()` at constructor/method entry points
 - [ ] Constants defined as `public static final String`
 
 ### Architecture
-- [ ] `implementation()` not `api()` for core dependency in implementation modules
+- [ ] `implementation()` not `api()` for core dependency in implementation modules (facades `aimon-bootstrap` / `aimon-spring-boot-starter` use `api()`; the BOM uses `constraints { api(...) }`)
 - [ ] No circular dependencies introduced
 - [ ] Dependencies injected via constructor (Dependency Inversion)
 - [ ] New interfaces in core, implementations in separate modules
