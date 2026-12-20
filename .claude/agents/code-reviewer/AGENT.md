@@ -12,7 +12,7 @@ You are a code reviewer specialized in the AIMON project — a Java 17 ReAct age
 ## Review Checklist
 
 ### Conventions
-- **class over record**: Immutable classes with builder pattern, not records
+- **class over record**: Immutable classes with builder pattern, not records — except `GenericTool` input DTOs (`at.aimon.core.agent.tool.generic`), which are `record`s
 - **Logger naming**: `private static final Logger log` (lowercase)
 - **Import order**: java > javax > jakarta > org > com > (blank) > at.aimon.*
 - **Null safety**: `Objects.requireNonNull()` at entry points, `Optional<T>` for nullable returns
@@ -25,7 +25,7 @@ You are a code reviewer specialized in the AIMON project — a Java 17 ReAct age
 - Extends `AbstractTool` with `TOOL_NAME` constant
 
 ### Architecture
-- `implementation()` not `api()` for core dependency
+- `implementation()` not `api()` for core dependency — except facade modules (`aimon-bootstrap`, `aimon-spring-boot-starter`), which use `api()`, and the BOM's `constraints { api(...) }`
 - No circular dependencies
 - Dependency inversion: depend on interfaces, not concretions
 - Constructor injection with `Objects.requireNonNull()`

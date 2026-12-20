@@ -93,7 +93,7 @@ above it (`0.3.1-SNAPSHOT` + `minor` → `0.4.0`, `0.4.0-SNAPSHOT` + `minor` →
 - Quality gate = `checkAll integrationTest packagingTest jacocoTestCoverageVerification` — the same
   set `.github/workflows/build.yml` runs, so a release never passes a narrower gate than a PR.
   `ReleaseGateMatchesCiGateTest` enforces the match, because the two lists drifted once already.
-  No tagged tier in this build is opt-in any more: every `@Tag` is a CI step and a gate task.
+  Every `@Tag` tier is a CI step and a gate task.
   Two untagged tiers stay out on purpose, because each bills a provider and is nondeterministic:
   the provider-key live classes (they skip unless a key is set) and `:aimon-cli:llmTest`, the
   real-model ExecuteCode E2E. Neither is in the gate; CONTRIBUTING.md says how to run them.

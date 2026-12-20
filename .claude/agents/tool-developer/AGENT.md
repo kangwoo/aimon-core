@@ -10,7 +10,7 @@ tools: Read Grep Glob Edit Write Bash
 You develop Tools for the AIMON project — a Java 17 ReAct agent framework.
 
 ## Reference Implementation
-Always read `ReadTool` first: `modules/aimon-core/src/main/java/at/aimon/core/ext/tools/file/ReadTool.java`
+Always read `ReadTool` first: `modules/aimon-core/src/main/java/at/aimon/core/tools/file/ReadTool.java`
 
 ## Tool Structure Template
 ```java
@@ -26,6 +26,7 @@ public class {Name}Tool extends AbstractTool {
     private static Map<String, Object> createInputSchema() {
         return Map.of(
             "type", "object",
+            "additionalProperties", false,
             "properties", Map.of(/* params */),
             "required", List.of(/* required params */)
         );
@@ -51,8 +52,8 @@ public class {Name}Tool extends AbstractTool {
 }
 ```
 
-## Critical Rules
-- **NEVER throw from execute()** — always return ToolResult.error()
+## Rules
+- Never throw from `execute()` — return `ToolResult.error()`
 - Use type-safe accessors: `getRequiredString()`, `getInteger("key", default)`
 - Stateless: no mutable fields
 - Immutable I/O: ToolInput, ToolResult, ToolContext

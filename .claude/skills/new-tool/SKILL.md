@@ -12,15 +12,15 @@ Scaffold a new Tool for the AIMON framework.
 ## Prerequisites
 
 Read the reference implementation first:
-- `modules/aimon-core/src/main/java/at/aimon/core/ext/tools/file/ReadTool.java`
-- `modules/aimon-core/src/test/java/at/aimon/core/ext/tools/file/ReadToolTest.java`
+- `modules/aimon-core/src/main/java/at/aimon/core/tools/file/ReadTool.java`
+- `modules/aimon-core/src/test/java/at/aimon/core/tools/file/ReadToolTest.java`
 
 Also read the builder pattern reference:
 - `modules/aimon-core/src/main/java/at/aimon/core/agent/AgentContent.java`
 
 ## Steps
 
-1. **Determine placement**: Based on the tool's domain, place it in `at.aimon.core.ext.tools.{category}/`
+1. **Determine placement**: Based on the tool's domain, place it in `at.aimon.core.tools.{category}/`
 2. **Create tool class**: Following `AbstractTool` pattern with:
    - `TOOL_NAME` constant
    - `private static final Logger log` (lowercase)
