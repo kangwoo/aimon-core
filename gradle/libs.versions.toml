@@ -201,7 +201,7 @@ jsoup = "1.24.1"
 
 # HTTP & Networking
 okhttp = "5.5.1"
-javalin = "7.2.4"
+javalin = "7.3.0"
 
 # AI & LLM
 openai = "4.101.0"
