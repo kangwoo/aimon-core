@@ -263,7 +263,7 @@ public class LlmSkillExecutor implements SkillExecutor {
             final ToolCallOrigin origin = ToolCallOrigin.skill(skill.getName());
 
             // The skill's own ceiling, which a model-invoked inline skill the loop activates narrows for the rest of
-            // this execution (programmatic-tool-calling design §7.2). Put afresh into every call's context by
+            // this execution (tool-call-dispatcher design §5.3). Put afresh into every call's context by
             // dispatch, never copied from the caller's.
             final InlineSkillCeiling ceiling = InlineSkillCeiling.startingAt(allowedTools, programmatic);
             final InlineSkillNarrowing narrowing = new InlineSkillNarrowing(toolDispatcher, context.getToolRegistry());
@@ -339,7 +339,7 @@ public class LlmSkillExecutor implements SkillExecutor {
                     return quotaStopBeforeNextCall.get();
                 }
                 // An inline skill this iteration activated narrows the rest of the execution: the next call is offered,
-                // prompted and dispatched from the narrowed ceiling (the timing rule of §7.2).
+                // prompted and dispatched from the narrowed ceiling (timing rule: tool-call-dispatcher design §5.3).
                 final InlineSkillCeiling.Snapshot snapshot = ceiling.snapshot();
                 if (snapshot.getVersion() != offer.version) {
                     offer = offerFor(snapshot, narrowing, allowedTools, programmatic, skill, context);
@@ -570,7 +570,7 @@ public class LlmSkillExecutor implements SkillExecutor {
      * The skill's effective programmatic settings: its own opt-in narrowed by its caller's. Computed once per execution
      * and handed to both consumers — the offer and the narrowed dispatcher, which publishes it to every call as the
      * ceiling of any fork the skill spawns — so what the skill is offered and what bounds its forks cannot drift apart.
-     * A skill without programmatic keys is {@code none()}: a ceiling of "nothing" (B-DV1).
+     * A skill without programmatic keys is {@code none()}: a ceiling of "nothing" (tool-call-dispatcher design §5.2).
      */
     private static ProgrammaticToolSettings effectiveProgrammatic(Skill skill, SkillExecutionContext context) {
         return skill.getMetadata().getProgrammatic().narrowedBy(CallerProgrammatic.of(context.getToolContext()));

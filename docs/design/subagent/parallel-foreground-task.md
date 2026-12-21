@@ -70,7 +70,7 @@ results:        A1 A2 T1 T2 T3 C1 T4      (= tool_use order)
 
 ### 2.2 왜 "선언 + 데코레이터" 인가
 
-- **선례와 같은 모양이다.** `parallel-execution.md` §8.1 은 "도구가 선언하고 별도 조정자가 그것을 어떻게 쓸지
+- **선례와 같은 모양이다.** `parallel-execution.md` §1 은 "도구가 선언하고 별도 조정자가 그것을 어떻게 쓸지
   정한다"를 원칙으로 못박았고, 실행기가 도구 이름 화이트리스트를 갖는 안을 OCP 위반으로 기각했다. 이 설계는
   같은 원칙의 세 번째 값이다. `InterruptBehavior.THREAD_INTERRUPT` 가 "프레임워크가 써도 되는 지렛대"를
   이름으로 쓰듯, `DEDICATED_THREAD` 도 도구가 **동의하는 메커니즘**을 이름으로 쓴다.
@@ -97,7 +97,7 @@ results:        A1 A2 T1 T2 T3 C1 T4      (= tool_use order)
 | 대안 | 기각 사유 |
 |------|----------|
 | **A. `TaskTool` 을 `CONCURRENT_SAFE` 로 선언하고 공유 풀을 쓴다** | 게이트가 `EXTERNALLY_TERMINATED` 를 명시적으로 뺀다(`DefaultParallelToolDispatcher.java:320-322`). 빼는 이유가 바로 §2.3 의 늦은 interrupt 다. 풀 워커는 재사용되므로 `toolThread::interrupt` 가 다음 작업에 걸린다 |
-| **B. 디스패처가 도구 이름 `Task` 와 `run_in_background` 를 직접 본다** | `agent.tool` 이 `tools.task` 를 알게 된다(OCP 위반, §8.1 선례와 충돌). 외부 모듈의 서브에이전트형 도구(`Workflow`, GraalJS)는 혜택을 못 받는다 |
+| **B. 디스패처가 도구 이름 `Task` 와 `run_in_background` 를 직접 본다** | `agent.tool` 이 `tools.task` 를 알게 된다(OCP 위반, `parallel-execution.md` §1 선례와 충돌). 외부 모듈의 서브에이전트형 도구(`Workflow`, GraalJS)는 혜택을 못 받는다 |
 | **C. 백그라운드 풀(`SubagentBackgroundConfig`)을 나눠 쓴다** | 긴 백그라운드 작업 뒤 큐에서 대기하며 부모 턴이 멈춘다. 또 그 풀은 기본 큐 무제한이라 "대기 중"이 보이지 않는다 |
 | **D. 상한 초과 시 세마포어에서 블로킹 대기 (깊이별 사다리)** | 한 세마포어를 깊이와 무관하게 블로킹으로 쓰면 자식이 허가를 쥔 채 손자 허가를 기다려 교착한다. 깊이별 세마포어로 풀 수는 있으나 교착 없음이 **깊이 라벨이 정확하다**는 데 의존한다 — `SubagentLaunchContext` 를 만드는 곳이 다섯(§3.14)이고 하나라도 라벨을 빠뜨리면 교착 조건이 되살아난다. 비블로킹 + inline fallback 은 라벨이 틀려도 교착이 **불가능**하다(§6.6). 수용 기준의 "대기" 와의 차이는 §8 Q1 |
 | **E. 메인 실행기에만 적용, 포크는 영구 순차** | 깊이 플러밍이 빠져 단순하지만 `Plan → Explore ×3` 같은 쓰임을 영영 막는다. 기본값(`maxForkDepth=1`)이 사실상 E 와 같으므로, E 가 주는 안전은 그대로 갖고 확장은 설정 한 줄로 열어 둔다 |
@@ -458,7 +458,7 @@ agent-scoped base 컨텍스트(`agent/impl/orca/OrcaAgentRuntimeFactory.java:116
 | 문서 | 변경 |
 |------|------|
 | `docs/design/README.md` | `subagent` · `tool` 표에 행, §2 색인 |
-| `docs/design/tool/parallel-execution.md` | §2 "혼합 배치는 전체 순차", §8.2 "값은 둘뿐", §9 "`THREAD_INTERRUPT` 도구의 병렬 — 범위 밖" 에 이 문서로 가는 한 줄씩 — 결론을 고치지 않고 "그 뒤 바뀌었다" 로 적는다(그 문서 §5 의 선례) |
+| `docs/design/tool/parallel-execution.md` | §2 "혼합 배치는 전체 순차", §9 "값은 셋"(옛 "값은 둘뿐"), §8 "`THREAD_INTERRUPT` 도구의 풀 실행 — 범위 밖" 에 이 문서로 가는 한 줄씩 — 결론을 고치지 않고 "그 뒤 바뀌었다" 로 적는다(그 문서 §5 의 선례) |
 | `docs/design/agent-execution/interrupt.md` | §8.5 아래에 §2.3 요약 한 문단 — 전제는 **유지**된다 |
 | `docs/features/tool/parallel-tool-execution-guide.md` (+ `.en.md`) | §2 에 켜는 법, §6 표에 `DEDICATED_THREAD` · `DedicatedThreadConfig`, §9 제한사항 셋 — 동시 포그라운드 포크 ≤ `maxThreads + 1`; 백그라운드 `Task` 도 허가를 잠깐 쓰고 그 `SubagentStart` 는 입력 순서 보장이 없다(§8 Q2); 공급자 rate limit 은 `maxThreads` 로만 조절한다(Q10) |
 | `docs/features/subagent/subagent-development-guide.md` (+ `.en.md`) | "병렬 포그라운드 태스크와 파일" 한 문단(§6.5 지침) + 기능이 켜졌을 때 포크가 보는 `aimon.subagent.task_id` |

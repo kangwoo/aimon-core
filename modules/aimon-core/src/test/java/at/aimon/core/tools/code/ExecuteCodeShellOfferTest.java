@@ -41,7 +41,7 @@ import at.aimon.core.tools.ToolContextKeys;
 import at.aimon.core.tools.code.shell.ShellCodeExecutionEngine;
 
 /**
- * The offer path of the shell engine (shell doc §4, §12.2, §14): {@code ExecuteCode} is offered with Python only when
+ * The offer path of the shell engine (shell doc §3, §13.2, §15): {@code ExecuteCode} is offered with Python only when
  * every static fact holds and the agent's {@code Bash} is unconstrained, graded and approved as {@code Bash}, with its
  * callable set bounded by {@code shell-engine-tool-scope}. Nothing here runs a command.
  */

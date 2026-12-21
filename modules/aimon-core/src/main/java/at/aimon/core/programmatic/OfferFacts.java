@@ -13,7 +13,7 @@ import at.aimon.core.shell.ShellFeature;
 
 /**
  * The static facts an engine may judge its availability on at offer time
- * ({@code docs/design/tool/programmatic-tool-calling.md} §6.2, §9): nothing here was obtained by running a command or
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §5.2, §8): nothing here was obtained by running a command or
  * writing a file, so reading it never provisions a sandbox.
  *
  * <p>
@@ -102,7 +102,7 @@ public final class OfferFacts {
 
     /**
      * Returns whether the offer's agent can use {@code Bash} without constraint
-     * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §4): {@code Bash} is eligible for this offer, the
+     * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §3): {@code Bash} is eligible for this offer, the
      * allow-list names it with no argument pattern (an empty, "unrestricted" allow-list does not count), and no
      * {@code PermissionRequest} or {@code PreTool} hook can apply to it. Code the shell engine runs can do what
      * {@code Bash} does without passing through it, so it is offered only to an agent whose {@code Bash} is not

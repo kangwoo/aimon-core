@@ -34,7 +34,7 @@ import at.aimon.graaljs.exception.JsScriptException;
 
 /**
  * One program's run in a GraalJS context — the event loop of the {@code ExecuteCode} JavaScript engine
- * ({@code docs/design/tool/programmatic-tool-calling.md} §10.2).
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §9.2).
  *
  * <p>
  * Everything that touches the context happens on the calling (owner) thread. A tool call becomes a JavaScript promise

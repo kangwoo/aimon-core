@@ -10,7 +10,7 @@ import at.aimon.core.programmatic.CodeExecutionLimits;
 
 /**
  * CLI-side configuration of programmatic tool calling ({@code programmatic.*} in {@code aimon.yaml};
- * {@code docs/design/tool/programmatic-tool-calling.md} §16): which engines of {@code ExecuteCode} are assembled —
+ * {@code docs/design/tool/programmatic-tool-calling.md} §15): which engines of {@code ExecuteCode} are assembled —
  * GraalJS JavaScript ({@code enableJs}) and the Python shell engine ({@code enablePython}) — how far the shell engine's
  * callable tools may reach ({@code shellEngineToolScope}), and the limits every program is held to. What an agent opens
  * to code is the agent's own frontmatter ({@code programmatic-tools}), not this.

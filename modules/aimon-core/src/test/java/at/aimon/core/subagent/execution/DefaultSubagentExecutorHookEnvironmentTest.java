@@ -113,7 +113,7 @@ class DefaultSubagentExecutorHookEnvironmentTest {
     }
 
     @Test
-    @DisplayName("tool-call-dispatcher §7: a fork's tool hooks see a DIRECT call from a SUBAGENT, at the fork's iteration")
+    @DisplayName("tool-call-dispatcher §4.4: a fork's tool hooks see a DIRECT call from a SUBAGENT, at the fork's iteration")
     void aForksToolHooksSeeADirectCallAtItsIteration() {
         final StubLlmClient llm = new StubLlmClient();
         llm.responses.add(LlmResponse.of("act", List.of(ToolUse.of("t1", ProbeTool.TOOL_NAME, Map.of())), USAGE));

@@ -283,12 +283,14 @@ class SlashCommandTracingTest {
     }
 
     /**
-     * A-DV2: the skill loop opens no ITERATION or TOOL spans, but the command's context carries the tracer beside the
-     * COMMAND span's metadata, so the calls an inline skill's {@code ExecuteCode} program makes are traced under the
-     * COMMAND span. Run here with that context, as the skill loop's per-call context copies it.
+     * The command's context carries the tracer and the payload policy beside the COMMAND span's metadata, so the calls
+     * an inline skill's {@code ExecuteCode} program makes are traced as TOOL spans under the span that context points
+     * at ({@code docs/design/observability/tracing.md} §5, "슬래시 스킬 루프"). Run here with the command's context
+     * itself, so they land under the COMMAND span; inside the skill loop the call's context is rotated to the
+     * {@code ExecuteCode} call's own TOOL span, and they land under that.
      */
     @Test
-    @DisplayName("A-DV2: ExecuteCode under a slash command: its nested calls are TOOL spans under the COMMAND span")
+    @DisplayName("ExecuteCode under a slash command: its nested calls are TOOL spans under the COMMAND span")
     void executeCodeUnderTheCommandSpan() {
         final DefaultToolRegistry tools = new DefaultToolRegistry();
         tools.register(new EchoTool());

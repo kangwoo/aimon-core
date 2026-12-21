@@ -434,7 +434,8 @@ class ExecuteCodeEndToEndTest {
         assertThat(read.calls).hasSize(10);
     }
 
-    // ---------------------------------------------------------------- fork variant (PTC design B.6, "End to end")
+    // ---------------------------------------------------------------- fork variant (programmatic-tool-calling design
+    // §7.4)
 
     private static final String MAIN_PROMPT = "E2E-MAIN-PROMPT";
     private static final String FORK_PROMPT = "E2E-FORK-PROMPT";

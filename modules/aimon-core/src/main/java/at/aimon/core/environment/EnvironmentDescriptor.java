@@ -19,7 +19,7 @@ public final class EnvironmentDescriptor {
 
     /**
      * The runtime capability of a Python 3 interpreter on the shell's {@code PATH} as {@code python3}, version 3.8 or
-     * later ({@code docs/design/tool/programmatic-tool-calling-shell.md} §10). The shell engine of {@code ExecuteCode}
+     * later ({@code docs/design/tool/programmatic-tool-calling-shell.md} §11). The shell engine of {@code ExecuteCode}
      * needs it.
      */
     public static final String RUNTIME_PYTHON3 = "python3";

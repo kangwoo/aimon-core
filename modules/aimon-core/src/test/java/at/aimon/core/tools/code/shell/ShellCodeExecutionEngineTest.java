@@ -51,7 +51,7 @@ class ShellCodeExecutionEngineTest {
     }
 
     @Test
-    @DisplayName("statically available only with every fact of shell doc §4")
+    @DisplayName("statically available only with every fact of shell doc §3")
     void staticAvailability() {
         assertThat(engine.staticAvailability(complete().build()).isAvailable()).isTrue();
         assertUnavailable(OfferFacts.none(), "not sandboxed");

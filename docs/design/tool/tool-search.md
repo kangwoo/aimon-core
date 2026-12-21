@@ -48,8 +48,8 @@ AgentRuntime (agent-scoped)
 
 ### 2.1 활성화는 execution 을 넘지 못한다
 
-레지스트리는 턴 1회, 포크 1회마다 새로 만들어진다. 수명은 execution 이다. 코드의 `createSessionRegistry` 와
-"per-session" 주석은 오칭이다([TC-11](../../backlog/tool-contract-open-items.md)).
+레지스트리는 턴 1회, 포크 1회마다 새로 만들어진다. 수명은 execution 이다. 이 값을 [도구 호출 디스패처](tool-call-dispatcher.md)
+는 실행 레지스트리라고 부른다(코드 이름 `getSessionRegistry`·`createSessionRegistry` — [TC-11](../../backlog/tool-contract-open-items.md)).
 
 같은 세션의 다음 턴에서 LLM 은 `ToolSearch` 를 다시 호출해야 한다. 포크는 부모의 활성화 상태를 물려받지 않는다.
 세션 단위 유지는 [TC-10](../../backlog/tool-contract-open-items.md) 이고, 값을 어디에 둘지의 기준은
@@ -152,6 +152,11 @@ public interface ToolSearchStrategy {
 
 실행기는 레지스트리가 `ToolSearchCatalog` 일 때만 검색 경로로 간다. 아니면 활성화 상태도 컨텍스트 키도 만들지 않는다.
 
+슬래시 명령의 스킬 루프(`LlmSkillExecutor`)는 뷰를 만들지 않는다. 턴 밖이라 에이전트 레지스트리(카탈로그)를 그대로 쓴다. 그래서
+deferred 도구는 제안되지 않고, `ToolSearch` 를 부르면 `ToolSearchRegistry not available in tool context` 오류가 난다. 이름을 아는
+deferred 도구는 허용 목록과 실링을 통과하면 실행된다(§7). 이 루프에 뷰를 열지는 [TC-36](../../backlog/tool-contract-open-items.md)
+이다.
+
 ---
 
 ## 6. 설계 결정 표
@@ -186,7 +191,8 @@ public interface ToolSearchStrategy {
 | 검색 도구 자체의 접근 제어 | `AllowedTool.of("ToolSearch")`. `ToolSearch` 도 허용 목록의 적용을 받는다 |
 
 `ToolSearchTool` 은 부작용 선언을 override 하지 않아 `MUTATING` 이다. `READ_ONLY` 실링 아래에서는 제안되지 않으므로
-그 실행에서 deferred 도구는 발견되지 않는다.
+그 실행에서 deferred 도구는 발견되지 않는다. 기본 `DESTRUCTIVE` 이므로 승인 관문이 배선된 실행에서는 검색마다 묻는다. 어떻게
+보일지는 [TC-9](../../backlog/tool-contract-open-items.md) 에서 배선과 함께 정한다.
 
 ---
 
@@ -231,6 +237,7 @@ public interface ToolSearchStrategy {
 | `tools/ToolContextKeys.java` | `TOOL_SEARCH_REGISTRY` |
 | `agent/impl/orca/OrcaAgentExecutor.java` | execution 마다 뷰 생성, iteration 마다 제안 목록, 빈 제안 경고 |
 | `subagent/execution/DefaultSubagentExecutor.java` | 포크의 같은 경로 |
+| `skill/execution/llm/LlmSkillExecutor.java` | 뷰를 만들지 않는 슬래시 명령의 스킬 루프 |
 | `agent/impl/orca/OrcaAgentRuntimeFactory.java` | 레지스트리를 직접 만드는 지점 |
 | `agent/impl/orca/tool/OrcaKnowledgeToolProvider.java` | 카탈로그를 인식하는 provider. eager 로 등록한다 |
 
@@ -239,10 +246,11 @@ public interface ToolSearchStrategy {
 ## 11. 관련 문서
 
 - [도구 검색 가이드](../../features/tool/tool-search-guide.md)
+- [도구 호출 디스패처](tool-call-dispatcher.md) — 실행 레지스트리
 - [도구 계약](tool-contract.md) — 스키마 관문, 권한 판정
 - [병렬 실행](parallel-execution.md) — `ConcurrencyBehavior`, 공유 가변 값
 - [부작용 축](side-effect-axes.md) — 실링
 - [Tool 개발 가이드](../../features/tool/tool-development-guide.md)
 - [스코프 모델](../../overview/scope-model.md)
 - [AgentExecutor 인터셉터 체인](../agent-execution/interceptor.md)
-- [등록부](../../backlog/tool-contract-open-items.md) — TC-9 ~ TC-13
+- [등록부](../../backlog/tool-contract-open-items.md) — TC-9 ~ TC-13, TC-36

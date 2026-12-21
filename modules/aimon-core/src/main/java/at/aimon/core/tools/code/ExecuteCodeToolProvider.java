@@ -16,12 +16,12 @@ import at.aimon.core.programmatic.CodeExecutionLimits;
 
 /**
  * Registers {@link ExecuteCodeTool} in an agent runtime's registry
- * ({@code docs/design/tool/programmatic-tool-calling.md} §9). The engines are not tool providers: this provider
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §8.3). The engines are not tool providers: this provider
  * receives them, application-scoped, from the assembly (the CLI, {@code aimon-bootstrap}) and hands them to the tool.
  *
  * <p>
  * An agent that opens tools to code ({@code programmatic-tools}) in a runtime with no engine gets no
- * {@code ExecuteCode}, and a warning says why (§12.2).
+ * {@code ExecuteCode}, and a warning says why (§11.5).
  */
 public final class ExecuteCodeToolProvider implements OrcaToolProvider {
 
@@ -51,7 +51,7 @@ public final class ExecuteCodeToolProvider implements OrcaToolProvider {
 
     /**
      * Creates the provider. Built once at assembly, so this is where the startup warning for
-     * {@code shell-engine-tool-scope=unrestricted} is logged (shell doc §12.2) — when an engine bound by the scope is
+     * {@code shell-engine-tool-scope=unrestricted} is logged (shell doc §13.2) — when an engine bound by the scope is
      * assembled.
      *
      * @param engines
@@ -70,7 +70,7 @@ public final class ExecuteCodeToolProvider implements OrcaToolProvider {
                 && this.engines.stream().anyMatch(CodeExecutionEngine::isToolScopeBound)) {
             log.warn("shell-engine-tool-scope is unrestricted: a process co-resident in a sandbox can call every tool "
                     + "an agent opens to the shell engine, external ones included, while a script runs "
-                    + "(programmatic-tool-calling-shell design §12.2)");
+                    + "(programmatic-tool-calling-shell design §13.2)");
         }
     }
 

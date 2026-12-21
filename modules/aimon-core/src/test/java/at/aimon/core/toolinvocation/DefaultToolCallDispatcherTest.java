@@ -51,7 +51,7 @@ import at.aimon.core.tools.ToolContextKeys;
 
 /**
  * The gated {@link DefaultToolCallDispatcher}, driven over the real pipeline: a real hook registry and execution
- * manager, a real approval gate, a real tool registry (tool-call-dispatcher design §7).
+ * manager, a real approval gate, a real tool registry (tool-call-dispatcher design §6).
  */
 @DisplayName("DefaultToolCallDispatcher — the single entrance to the tool gates")
 class DefaultToolCallDispatcherTest {

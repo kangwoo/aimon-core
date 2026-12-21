@@ -24,9 +24,9 @@ import at.aimon.core.programmatic.CodeExecutionStatus;
 import at.aimon.core.programmatic.OfferFacts;
 
 /**
- * The contract every {@code ExecuteCode} engine keeps ({@code docs/design/tool/programmatic-tool-calling.md} §17): the
+ * The contract every {@code ExecuteCode} engine keeps ({@code docs/design/tool/programmatic-tool-calling.md} §16): the
  * same shape of program produces the same observation (decision 7), a tool's result arrives as a string and a failed
- * call as an error the program can catch (decision 6), and limits and cancellation have the same meaning (§13).
+ * call as an error the program can catch (decision 6), and limits and cancellation have the same meaning (§12).
  *
  * <p>
  * A subclass supplies the engine ({@link #engine()}, created once per test and closed after it) and the contract's

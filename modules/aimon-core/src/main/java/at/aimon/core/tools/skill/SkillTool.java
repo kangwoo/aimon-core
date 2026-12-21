@@ -71,7 +71,7 @@ import at.aimon.core.tools.ToolContextKeys;
  * An inline skill's {@code allowed-tools} and programmatic settings bound the rest of the execution that activated it
  * — the turn, the fork or the slash skill — from that execution's next iteration: the activation narrows the
  * {@link InlineSkillCeiling} bound under {@link ToolContextKeys#INLINE_SKILL_CEILING}, and the loop builds its offer
- * and dispatcher from it ({@code docs/design/tool/programmatic-tool-calling.md} §7.2). An inline skill whose
+ * and dispatcher from it ({@code docs/design/tool/tool-call-dispatcher.md} §5.3). An inline skill whose
  * allow-list shares no tool with the current ceiling is refused before its instructions are injected. Without the key
  * (an embedder outside those loops) an inline skill narrows nothing.
  *
@@ -415,7 +415,7 @@ public class SkillTool extends AbstractTool {
                 }
 
                 // An inline skill's allow-list and programmatic settings bound the rest of the execution that
-                // activated it, from that execution's next iteration (programmatic-tool-calling design §7.2). Refused
+                // activated it, from that execution's next iteration (tool-call-dispatcher design §5.3). Refused
                 // before its instructions are injected when the two allow-lists share no tool.
                 final Optional<InlineSkillCeiling> ceiling = context.get(ToolContextKeys.INLINE_SKILL_CEILING);
                 final String ceilingNote;

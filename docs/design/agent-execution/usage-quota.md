@@ -8,7 +8,7 @@
 > [`session-model.md`](../session/session-model.md#61-누적-통계와-예산-오버라이드) (`SessionTotals` · `budgetOverride`),
 > [`scope-model.md`](../../overview/scope-model.md) (수명 규칙),
 > [`subagent/execution.md`](../subagent/execution.md) · [`subagent/execution-policy.md`](../subagent/execution-policy.md) (포크 루프와 결과 계약),
-> [`programmatic-tool-calling.md`](../tool/programmatic-tool-calling.md#72-에이전트-설정) (`BackgroundSubmission`),
+> [`tool-call-dispatcher.md`](../tool/tool-call-dispatcher.md#54-백그라운드-workflow) (`BackgroundSubmission`),
 > [`llm-scheduling-agent.md`](../scheduling/llm-scheduling-agent.md) (예약 루틴)
 > 사용 가이드: [`usage-quota-guide.md`](../../features/agent-execution/usage-quota-guide.md)
 
@@ -191,7 +191,7 @@ DefaultSubagentExecutor ─ re-publishes QUOTA_GUARD as is ─▶ forks inside t
 **백그라운드 `Workflow`.** 백그라운드 `Workflow` 실행은 호출한 실행의 guard 를 `BackgroundSubmission` 에 실어 받는다.
 에이전트 단위 runner 의 기본 launch context 는 호출자에게서 아무것도 물려받지 않으므로, guard 를 싣지 않으면 쿼터를 다 쓴
 세션이 같은 일을 백그라운드로 띄워 계량을 피한다. 좁히는 규칙 전체는
-[PTC §7.2](../tool/programmatic-tool-calling.md#72-에이전트-설정) 에 있다.
+[도구 호출 디스패처 §5.4](../tool/tool-call-dispatcher.md#54-백그라운드-workflow) 에 있다.
 
 그 기본 launch context 자체는 비활성 guard 를 갖는다. 물려줄 호출한 실행이 없기 때문이다. 그래서 앱 코드가 runner 를
 직접 부르면 계량되지 않는다 — backlog UQ-2.

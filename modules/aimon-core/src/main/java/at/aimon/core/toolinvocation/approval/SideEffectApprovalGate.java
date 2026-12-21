@@ -92,14 +92,15 @@ import at.aimon.core.tools.ToolContextKeys;
  * the whole of what is being approved.
  *
  * <p>
- * <b>Runs with no session at all</b> — scheduled routines, rewake replays — have no scope to key an answer to and
- * nobody to prompt. They are asked every time, which with the default
- * {@link AskPromptHandler#fromEnv(java.util.Map) env-derived handler} means denied. That is the fail-safe direction,
- * but it is a real constraint: <b>a deployment that runs mutating tools unattended must either leave this gate
- * unconfigured (the ceiling still applies) or supply a handler that can answer without a human.</b> Silently
- * approving unattended work is not offered, because the whole point of the gate is that a person said yes. Raising the
- * threshold is not a third way out, and less of one than it looks: {@link DestructiveBehavior#DESTRUCTIVE} is the
- * default, so until a tool has been audited and declares otherwise, an unattended run fails on it at any threshold.
+ * <b>Runs with no session at all</b> — a fork a scheduled routine's step starts, a rewake replay — have no scope to
+ * key an answer to and nobody to prompt. (A routine's steps themselves run outside the gates.) They are asked every
+ * time, which with the default {@link AskPromptHandler#fromEnv(java.util.Map) env-derived handler} means denied. That
+ * is the fail-safe direction, but it is a real constraint: <b>a deployment that runs mutating tools unattended must
+ * either leave this gate unconfigured (the ceiling still applies) or supply a handler that can answer without a
+ * human.</b> Silently approving unattended work is not offered, because the whole point of the gate is that a person
+ * said yes. Raising the threshold is not a third way out, and less of one than it looks:
+ * {@link DestructiveBehavior#DESTRUCTIVE} is the default, so until a tool has been audited and declares otherwise, an
+ * unattended run fails on it at any threshold.
  *
  * <p>
  * Thread-safe, given a thread-safe handler and store — both are required to be. A parallel tool batch may evaluate

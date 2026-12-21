@@ -1,4 +1,4 @@
-# 실행 환경 — 등록 항목 119건 (열림 36 · 닫힘 83)
+# 실행 환경 — 등록 항목 121건 (열림 38 · 닫힘 83)
 
 출처는 `ExecutionEnvironment` 구현 작업이다. 설계는 [`../design/tool/execution-environment.md`](../design/tool/execution-environment.md)
 이고, 구현 계획(승인본)과 구현이 그 계획에서 벗어난 점은
@@ -4979,8 +4979,8 @@ OpenSandbox 쪽 수정이 필요하며 그쪽 비공개 보안 채널로 올릴 
 `SandboxStaging`, 이미지 계약.
 
 **같은 블로커에 걸린 설계** *(2026-11-06)*. 프로그래매틱 도구 호출의 셸 엔진 설계([`programmatic-tool-calling-shell.md`](../design/tool/programmatic-tool-calling-shell.md)
-§12, PROPOSED)의 "전용 uid 모드" — PTC 런타임을 에이전트와 다른 uid 로 띄우는 것 — 도 조건 1 에 막혀 있다. 그 설계는 이 블로커가
-있는 동안 같은 uid 를 한계로 두도록 되어 있다. 그 설계 §12.3 은 셸 SPI 의 실행 주체를 훅 전용이 아니라 일반 실행 주체로 요구하므로,
+§13, PROPOSED)의 "전용 uid 모드" — PTC 런타임을 에이전트와 다른 uid 로 띄우는 것 — 도 조건 1 에 막혀 있다. 그 설계는 이 블로커가
+있는 동안 같은 uid 를 한계로 두도록 되어 있다. 그 설계 §13.3 은 셸 SPI 의 실행 주체를 훅 전용이 아니라 일반 실행 주체로 요구하므로,
 위 #287 의 `HOOK_IDENTITY` 제안은 착수 전에 그 요구와 함께 다시 본다. 또 그 설계가 찾은 사실 하나가 이 항목의 조건 5 에 닿는다 —
 execd 는 명령 출력을 샌드박스 `$TMPDIR/opensandbox-execd/<id>.{stdout,stderr}` 에 스풀하고 지우지 않으므로, "훅의 출력 파이프는 execd
 로 간다" 는 지금 배치에서 A 가 읽을 수 있는 파일을 지난다.
@@ -5123,3 +5123,32 @@ U+2066–U+2069, ZWJ)와 줄 · 문단 구분자(U+2028 · U+2029)가 든 파일
 `core/config/hook/HookRegistryApplier.java`, `core/tools/HookRegistryAccess.java`, `core/tools/scheduling/ScheduleTaskTool.java`.
 
 **언제 다시 볼까.** 감사용 스킬 훅을 달고 백그라운드 도구를 쓰려는 배치가 나올 때.
+
+## EE-120 — 셸 엔진의 stdin 통로와 업로드된 비밀의 창 · **열림** *(상류 블로커 대기)*
+
+*(2026-12-21 등록. 출처는 도구 설계 문서 2차 재구성 — 옛 `programmatic-tool-calling-shell.md` §15 열린 질문 1 · 2.)*
+
+**무엇을.** PTC 셸 엔진의 응답 파일·폴링을 실행 중 stdin 통로로 바꾸고, 비밀 파일이 업로드되어 런타임이 지우기까지의 창을 줄인다.
+
+**왜.** 지금 호스트는 응답을 샌드박스 안 파일로 쓰고 런타임이 그것을 폴링하며, 키는 실행 디렉터리의 비밀 파일로 업로드된다. 두 가지 모두
+OpenSandbox execd 가 실행 중인 명령에 stdin 을 넘기지 못해서다. 우리 API 를 바꿔도 풀리지 않는 업스트림 제약이다. stdin 이 열리면 키도
+파일 대신 그쪽으로 옮긴다. [EE-113](#ee-113--에이전트와-실행-환경-안-정책-훅-사이에-권한-경계가-없다--열림-상류-블로커-대기) 과 함께 같은
+uid 의 한계를 줄이는 일이다.
+
+**어디** *(2026-12-21)* — `core/tools/code/shell/ShellCodeExecutionEngine.java`, `core/shell/RunDirectory.java`, aimon-sandbox `SandboxShell`.
+
+**언제 다시 볼까.** OpenSandbox execd 가 실행 중 stdin 을 받게 될 때.
+
+## EE-121 — 스캔과 머티리얼라이저가 읽지 못한 파일을 다르게 다룬다 · **열림**
+
+*(2026-12-21 등록. 출처는 도구 설계 문서 2차 재구성의 결정 G3 ⑦.)*
+
+**무엇을.** 스킬 디렉터리의 읽지 못한 파일을 스캔(실패)과 머티리얼라이저(건너뜀)가 같은 규칙으로 다루게 한다.
+
+**왜.** 같은 자원이 클래스패스 소스로는 거부되고 머티리얼라이즈 사본으로는 파일이 빠진 채 쓰일 수 있다
+([`../design/tool/execution-environment-staging.md`](../design/tool/execution-environment-staging.md) §10). 이것을 풀 길이었던 EE-6 은
+머티리얼라이저를 유지하기로 닫혀 다른 해소 경로가 없다.
+
+**어디** *(2026-12-21)* — `core/skill/repository/BundledSkillMaterializer.java`, `core/environment/impl/LocalStaging.java`.
+
+**언제 다시 볼까.** 머티리얼라이저를 손보거나 빠진 파일로 스킬이 오동작한 보고가 나올 때.

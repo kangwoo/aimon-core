@@ -2,7 +2,7 @@ package at.aimon.core.tools.code.shell;
 
 /**
  * The last {@code capacity} bytes given to it, in order: the program's standard error kept by
- * {@link ShellProgramRun}, trimmed from the front ({@code docs/design/tool/programmatic-tool-calling-shell.md} §7).
+ * {@link ShellProgramRun}, trimmed from the front ({@code docs/design/tool/programmatic-tool-calling-shell.md} §9).
  *
  * <p>
  * A ring of bytes. It grows by doubling from {@link #INITIAL_BYTES} up to {@code capacity}, so a huge cap does not

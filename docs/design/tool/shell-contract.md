@@ -13,6 +13,8 @@
 | 훅이 어느 셸에서 도는가 | [훅 환경](../hook/hook-environment.md) |
 | 줄 단위 출력의 소비자, 도구의 셸 사용 규칙 | [Monitor](monitor.md) |
 | 셸을 어느 환경에서 얻는가, 셸 없는 실행의 오류 | [실행 환경](execution-environment.md) |
+| 샌드박스 제공자가 지킬 요구의 목록 | [실행 환경](execution-environment.md) 의 제공자 계약 표 |
+| `ExecuteCode` 의 셸 엔진이 이 계약에서 기대는 항목과 그 이유 | [셸 엔진](programmatic-tool-calling-shell.md) |
 
 ## 2. SPI
 
@@ -63,6 +65,9 @@ public interface VirtualShell extends AutoCloseable {
 ### 3.2 `ShellFeature`
 
 호출자는 필요한 기능을 `supports` 로 묻는다. 선언하지 않은 셸은 해당 옵션을 무시하거나, 스트리밍처럼 거절한다.
+
+`supports` 는 정적 답이다. 명령을 돌리지 않고 파일을 건드리지 않으며 아무것도 프로비저닝하지 않는다. 도구 제안이 매 iteration 이것을
+묻기 때문이다. 셸 핸들을 받는 일도 프로비저닝하지 않는다는 짝 규칙은 [실행 환경](execution-environment.md) 의 타입 표가 갖는다.
 
 | 기능 | 선언의 뜻 | 선언하지 않은 셸 | `LocalShell` |
 |---|---|---|---|
@@ -121,7 +126,9 @@ public final class ShellCancellationSource {    // 거는 쪽. 명령 하나에 
 
 `ShellFeature.CANCELLATION` 을 선언한 셸은 신호가 걸리면 명령과 그 명령이 띄운 것 전부를 멈추고 `execute` 가 `ShellCancelledException` 을 던지게 한다. 시작 전에 걸려 있으면 띄우지 않고 던진다. 끝난 뒤에 걸리면 무효다. 선언하지 않은 셸은 신호를 무시하고 호출자는 `supports` 로 묻는다.
 
-- "전부" 는 셸이 닿는 범위다. 로컬은 프로세스 트리(§5), 원격은 원격 명령이다.
+- "전부" 는 셸이 닿는 범위다. 로컬은 프로세스 트리(§5), 원격은 원격 명령이다. 명령의 프로세스 그룹을 통째로 끝내는 제공자 셸도
+  이 계약을 지킨다. `ExecuteCode` 의 셸 엔진은 그 범위 안에 앵커 프로세스를 남겨 런타임의 그룹까지 닿게 한다([셸 엔진](programmatic-tool-calling-shell.md)
+  의 "프로세스 구조" 절). 그룹을 떠난 프로세스(`setsid`)는 범위 밖이다.
 - 시작 전에 걸린 신호는 명령을 띄우지 않는다. 띄운 뒤 죽이면 부작용이 있는 명령이 죽는 동안 돈다.
 - `ShellCancelledException` 은 그때까지의 stdout · stderr · 잘림 여부 · notice 를 싣는다.
 - 리스너는 거는 쪽 스레드에서 돌 수 있으므로 thread-safe 하고 멱등이어야 하며 던지지 않는다. 셸은 명령이 끝나면 리스너를 뗀다.
@@ -150,6 +157,8 @@ public final class ShellCancellationSource {    // 거는 쪽. 명령 하나에 
 실행의 인터럽트는 백그라운드 명령을 멈추지 않는다. 백그라운드 명령의 신호는 작업의 것이다.
 
 ## 5. 프로세스 트리 종료와 남는 틈
+
+이 절은 `LocalShell` 의 방식이다. 자기 프로세스 모델을 가진 셸은 그룹 단위로 끝내도 된다(§9).
 
 `LocalShell` 의 timeout · 인터럽트 · 취소가 모두 `destroyForciblyQuietly` 를 탄다. `KillShell` 과 스택 종료는 취소를 거쳐 같은 코드에 닿는다. 자식만 남겨 두면 `sleep 30 &` 나 띄운 서버가 멈춰야 할 시점을 지나 돈다.
 
@@ -200,7 +209,7 @@ public final class ShellCancellationSource {    // 거는 쪽. 명령 하나에 
 **비밀 파일.** `RunDirectory.Builder.secretFile(path, bytes)` 로 넣은 파일은 `secret` 표지를 단다(`isSecret`, `getSecretPaths`).
 `RUN_DIRECTORY` 를 선언한 셸은 표지된 파일을 아무리 작아도 명령 인자나 다른 프로세스 인자에 인라인하지 않고, 인라인하기에 너무 큰
 파일과 같은 길(업로드, 호스트의 직접 쓰기)로 옮기며, 업로드 원본은 배치 직후 지운다. 인자는 프로세스가 도는 내내
-`/proc/<pid>/cmdline` 으로 누구에게나 보이기 때문이다([셸 엔진](programmatic-tool-calling-shell.md) 결정 4). 파일을 모두 자기가 쓰는
+`/proc/<pid>/cmdline` 으로 누구에게나 보이기 때문이다([셸 엔진](programmatic-tool-calling-shell.md) 셸 결정 4). 파일을 모두 자기가 쓰는
 `LocalShell` 은 아무것도 하지 않고 이 조항을 지킨다.
 
 ### 6.2 훅 명령이 남긴 것
@@ -233,13 +242,18 @@ public interface ShellLineListener {
 - **포그라운드.** 셸은 포그라운드의 의미로 돌릴 수 없는 포그라운드 스트리밍 호출을 거절할 수 있다. 포그라운드는 정확히
   `!background && !hook && !isolated` 다 — 세 플래그는 모두 "세션 상태를 읽지도 남기지도 않는다" 는 뜻이므로, 스트리밍하는 셸은
   셋을 다 스트리밍한다. `ISOLATED_EXECUTION` 과 `STREAMING` 을 함께 선언한 셸은 `isolated` 스트리밍 호출을 돌린다. `ExecuteCode` 의
-  셸 엔진이 런타임을 그렇게 돌린다(백그라운드도 훅도 아니다 — [셸 엔진](programmatic-tool-calling-shell.md) §3).
+  셸 엔진이 런타임을 그렇게 돌린다(백그라운드도 훅도 아니다 — [셸 엔진](programmatic-tool-calling-shell.md) 의 "실행 환경 위의 엔진" 절).
 - **줄 상한은 물질화하기 전에.** 스트리밍하는 셸은 줄을 메모리에 들기 **전에** 상한을 건다. `LocalShell` 은 개행 없는 64KiB 를
   한 줄로 넘긴다(§7.1). 이벤트로 출력을 받는 원격 셸은 더 큰 상한에서 명령을 끝내고 결과의
   `killCause()`(`ShellKillCause.LINE_LIMIT_EXCEEDED`)로 알릴 수 있다. 어느 쪽이든 상한 안에서 끝나지 않는 줄은 리스너에 통째로
   닿지 않는다.
+- **셸이 끝낸 명령은 원인을 싣는다.** 셸이 자기 한도로 명령을 끝내면 `ShellCommandResult.killCause()` 에 이유를 싣는다
+  (`LINE_LIMIT_EXCEEDED`, 상수가 없는 이유는 `OTHER`). 래퍼가 본 exit status("exit 137")만으로는 호출자가 셸이 끊은 명령과 스스로
+  죽은 명령을 가를 수 없기 때문이다. 출력을 프로토콜로 읽는 `ExecuteCode` 의 셸 엔진이 이 값으로 넘친 통로를 실패한 프로그램과
+  가른다([셸 엔진](programmatic-tool-calling-shell.md) 의 "프로토콜" 절). 제공자 의무는 [실행 환경](execution-environment.md) 의
+  제공자 계약 표에 있다.
 
-`Monitor` 의 `shell` source 는 `STREAMING` 과 `CANCELLATION` 을 **둘 다** 선언한 셸에서만 시작한다. 멈출 수 없는 셸에서 끝나지 않는 명령을 돌리면 타임아웃까지 프로세스가 남고, 모델이 `MonitorStop` 에 기대하는 것과 다르다. `STREAMING` 을 선언하지 않은 셸에서 `command` 형태는 실행 시점에 거절된다. 어느 제공자가 선언하는지는 제공자 소관이다.
+`Monitor` 의 `shell` source 는 `STREAMING` 과 `CANCELLATION` 을 둘 다 선언한 셸에서만 시작한다([Monitor](monitor.md)).
 
 ### 7.1 `LocalShell`
 

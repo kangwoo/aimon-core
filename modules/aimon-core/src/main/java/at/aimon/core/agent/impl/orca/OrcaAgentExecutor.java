@@ -985,7 +985,7 @@ public class OrcaAgentExecutor
         // swap them out.
         builder.put(ToolContextKeys.TOOL_CALL_DISPATCHER, toolCallDispatcher);
         // The turn's tool ceiling, which a model-invoked inline skill narrows for the rest of the turn; the loop
-        // applies it from the next iteration (programmatic-tool-calling design §7.2). Write-once and before the
+        // applies it from the next iteration (tool-call-dispatcher design §5.3). Write-once and before the
         // enrichers, like the dispatcher it narrows. With a pre-flight scanner, an approval a narrowed turn cannot ask
         // for can be asked for in the next turn, and SkillTool says so; without one no turn can.
         builder.put(ToolContextKeys.INLINE_SKILL_CEILING, InlineSkillCeiling.startingAt(
@@ -2076,10 +2076,10 @@ public class OrcaAgentExecutor
                     // ceiling's refusal and the approval gate judge the very descriptors offered here
                     // (programmatic-tool-calling design decision 9).
                     // The agent's programmatic settings and the environment's static facts let ExecuteCode
-                    // describe itself for this offer (programmatic-tool-calling design §6.2, §7.3).
+                    // describe itself for this offer (programmatic-tool-calling design §5.2, §6.4).
                     // Once a model-invoked inline skill has narrowed the turn, the offer, the environment facts and
                     // the dispatcher of this iteration are all built from the ceiling read here, so what is offered
-                    // and what is run cannot disagree (programmatic-tool-calling design §7.2).
+                    // and what is run cannot disagree (tool-call-dispatcher design §5.3).
                     final InlineSkillCeiling.Snapshot ceilingSnapshot = InlineSkillNarrowing.snapshotOf(toolContext,
                             scope.getAgent().getAllowedTools(), scope.getAgent().getMetadata().getProgrammatic());
                     final ToolOfferContext offerContext = CodeOfferKeys
@@ -2098,9 +2098,11 @@ public class OrcaAgentExecutor
                     final List<ToolDescriptor> offered = offerContext.offer();
                     final List<ToolDefinition> availableTools = offered.stream().map(ToolDescriptor::getDefinition)
                             .toList();
-                    // Why ExecuteCode was left out, for an agent that opens tools to code (§12.2).
+                    // Why ExecuteCode was left out, for an agent that opens tools to code (programmatic-tool-calling
+                    // design §11.4).
                     CodeSpanAttributes.annotateIteration(iterationSpan, offerContext);
-                    // Whether ExecuteCode's language changed since the programs the model can still see (§6.2),
+                    // Whether ExecuteCode's language changed since the programs the model can still see
+                    // (programmatic-tool-calling design §11.3),
                     // read from the conversation this iteration sends; delivered on its first tool result.
                     final Optional<String> languageNotice = languageNotice(scope, compactionDecision.getView(),
                             offered);
@@ -2177,7 +2179,7 @@ public class OrcaAgentExecutor
                     // continues to apply. Also skipped for a cut response: its calls are refused below, and nobody
                     // should be asked to approve a call whose arguments may be the part that was cut.
                     //
-                    // Not once an inline skill has narrowed the turn (§2.3 item 7 of the ptc-leftovers design): a
+                    // Not once an inline skill has narrowed the turn (tool-call-dispatcher design §5.3, decision 11): a
                     // suspension ends the execution, and the resumed one would start from the agent's ceiling while
                     // the skill's instructions are still in view. The response is dispatched instead, and an
                     // approval-requiring Skill call takes SkillTool's fail-closed path.
@@ -2845,7 +2847,8 @@ public class OrcaAgentExecutor
         final ToolContext.Builder builder = ToolContext.builder().putAll(toolContext.getContext())
                 .put(ToolContextKeys.LLM_CALL_METADATA_KEY, iterationMetadata);
         // The tracer beside the metadata that names a span, so a tool that makes calls of its own (ExecuteCode) opens
-        // their TOOL spans under its own (§12.2). Write-once: bound only where the copied context lacks it.
+        // their TOOL spans under its own (programmatic-tool-calling design §11.4). Write-once: bound only where the
+        // copied context lacks it.
         if (toolContext.get(ToolContextKeys.TRACER).isEmpty()) {
             builder.put(ToolContextKeys.TRACER, tracer);
         }

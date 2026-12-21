@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What an engine reports after running one program ({@code docs/design/tool/programmatic-tool-calling.md} §9, §12.1).
+ * What an engine reports after running one program ({@code docs/design/tool/programmatic-tool-calling.md} §8, §11.1).
  *
  * <p>
  * Standard output is the observation; standard error is the log. A JavaScript program's return value, when it is not

@@ -15,7 +15,7 @@ import at.aimon.core.tools.EnvironmentNotices;
 /**
  * The conversion a model-facing loop applies once, when it records a dispatch result: the side channels meet the text
  * there, and the sidecars the model never reads — the error flag, the retryable mark, the render payload — must cross
- * it unchanged (tool-call-dispatcher design §3 #7).
+ * it unchanged (tool-call-dispatcher design §6 #7).
  */
 @DisplayName("ToolDispatchResults — the one conversion into a transcript result")
 class ToolDispatchResultsTest {

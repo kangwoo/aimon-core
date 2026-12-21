@@ -70,8 +70,8 @@ import at.aimon.core.tracing.impl.InMemoryTraceSpanStore;
 /**
  * The one fixture the real-model {@code ExecuteCode} E2E and its offline check share: two host tools opened to code
  * only, an agent that can reach the answer only through {@code ExecuteCode}, the stack, the observation capture, the
- * assertions of design B.3.3 and the stray-process check. {@link ExecuteCodeLiveFixtureTest} drives it with a scripted
- * model in plain {@code test}, so a fixture regression fails there before any billed run.
+ * assertions of programmatic-tool-calling design §17.2 and the stray-process check. {@link ExecuteCodeLiveFixtureTest}
+ * drives it with a scripted model in plain {@code test}, so a fixture regression fails there before any billed run.
  */
 final class ExecuteCodeLiveFixtures {
 
@@ -241,8 +241,8 @@ final class ExecuteCodeLiveFixtures {
      * Counts the nested calls per program. A call counts toward a program when it was dispatched (not refused) and its
      * tool answered without error; a program qualifies when those calls cover both host tools. Counting per program,
      * not over every {@code ExecuteCode} result together, is the point: two programs that each call one tool must not
-     * add up to the property PTC exists for — one program calling several tools (design B.3.3 assertion 1, TASK item
-     * 9).
+     * add up to the property PTC exists for — one program calling several tools (programmatic-tool-calling design §17.2
+     * assertion 1, TASK item 9).
      *
      * @param executeCodeResults
      *            the observed {@code ExecuteCode} results, in order
@@ -278,8 +278,8 @@ final class ExecuteCodeLiveFixtures {
     }
 
     /**
-     * The mechanical claims (design B.3.3, assertions 1 and 2): one program dispatched at least two nested calls that
-     * covered both tools, and only what programs printed came back.
+     * The mechanical claims (programmatic-tool-calling design §17.2, assertions 1 and 2): one program dispatched at
+     * least two nested calls that covered both tools, and only what programs printed came back.
      *
      * @return the nested-call counts
      */
@@ -622,8 +622,9 @@ final class ExecuteCodeLiveFixtures {
 
     /**
      * The run directories of the shell engine's Python runtime that actually ran, captured from the live processes
-     * while a nested call is pending (the runtime blocks on the reply), and checked after the stack closes (design
-     * B.3.3). {@code createTempDirectory} never reuses a name, so a pattern cannot match another run's runtime.
+     * while a nested call is pending (the runtime blocks on the reply), and checked after the stack closes
+     * (programmatic-tool-calling design §17.2). {@code createTempDirectory} never reuses a name, so a pattern cannot
+     * match another run's runtime.
      *
      * <p>
      * Limit: a subprocess the program starts with its own {@code exec} has its own argv and is not matched; Q-C4 kills

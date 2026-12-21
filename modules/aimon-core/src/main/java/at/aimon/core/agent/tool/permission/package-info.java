@@ -226,9 +226,11 @@
  * <h2>What this package does not cover</h2>
  *
  * <p>
- * It judges calls that go through {@link at.aimon.core.agent.tool.ToolExecutionManager}. Other paths carry their own
- * checks: {@link at.aimon.core.skill.permission.SkillPermissionManager} matches a skill's declared allowed-tools
- * against a command string, with no {@link at.aimon.core.agent.tool.Tool} instance in hand, and therefore no subject.
+ * It judges calls that go through {@link at.aimon.core.agent.tool.ToolExecutionManager}. A skill's declared
+ * allowed-tools take the same path: slash, inline and forked skills run under a ceiling that intersects the caller's
+ * allow-list with the skill's ({@link AllowedTools}), and the result is judged here.
+ * {@code at.aimon.core.skill.permission.SkillPermissionManager} is never constructed and judges nothing (TC-35 in
+ * {@code docs/backlog/tool-contract-open-items.md}).
  *
  * <p>
  * Nothing here touches the filesystem — a {@code PATH} subject is normalized lexically, without resolving symlinks

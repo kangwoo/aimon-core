@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /**
  * One call a program made, as the bridge recorded it — for {@code ExecuteCode}'s render payload and summary line
- * ({@code docs/design/tool/programmatic-tool-calling.md} §12.2). Never serialized to the model.
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §11.5). Never serialized to the model.
  *
  * <p>
  * Immutable.
@@ -50,7 +50,7 @@ final class NestedToolCall {
 
     /**
      * A copy marked as possibly not the program's own call: the engine saw a second writer on its channel (shell
-     * engine, {@code docs/design/tool/programmatic-tool-calling-shell.md} §7).
+     * engine, {@code docs/design/tool/programmatic-tool-calling-shell.md} §6).
      */
     NestedToolCall unattributed() {
         return new NestedToolCall(this);

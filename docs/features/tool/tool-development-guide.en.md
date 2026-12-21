@@ -1,6 +1,6 @@
 ---
 translated_from: docs/features/tool/tool-development-guide.md
-source_commit: 74719a56
+source_commit: eafdc9d6
 ---
 
 # Tool Development Guide
@@ -893,7 +893,7 @@ Two more declarations are read when model-written code may call a tool.
 - **A built-in tool must declare `dataReach()`.** `ProgrammaticToolDeclarationArchitectureTest` checks it.
 - **A tool that reaches an LLM, the wiki or a fork overrides `isCodeCallable()` to return `false`.** The same test checks it through the class graph.
 
-The definitions are in [programmatic tool calling](../../design/tool/programmatic-tool-calling.md) §7.1 and decision 15.
+The definitions are in [programmatic tool calling](../../design/tool/programmatic-tool-calling.md) §6.1 and decision 15.
 
 ---
 
@@ -927,8 +927,10 @@ public ConcurrencyBehavior getConcurrencyBehavior() {
 
 Before declaring `CONCURRENT_SAFE`, confirm all of the following. If even one is uncertain, leave it `SEQUENTIAL`.
 
-- [ ] **Is it free of side effects, or idempotent?** It does not mutate files, the sandbox or external state
-      (read-only, or the same input gives the same result). Mutating tools such as `Edit`/`Write`/`Bash`/
+- [ ] **Is it free of side effects, or does it give the same result in any order?** It does not mutate files, the
+      sandbox or external state, or it gives the same result whichever order it runs in against the other calls of
+      the batch. Idempotence alone is not enough — two calls that overwrite the same target with different values
+      are each idempotent, yet the result depends on their order. Mutating tools such as `Edit`/`Write`/`Bash`/
       `TodoWrite` must be `SEQUENTIAL`.
 - [ ] **Does it touch shared mutable state only in a thread-safe way?** If the tool mutates a mutable object
       passed through the `ToolContext`, that object must be thread-safe. For example, the `FILE_STAMPS_KEY` map

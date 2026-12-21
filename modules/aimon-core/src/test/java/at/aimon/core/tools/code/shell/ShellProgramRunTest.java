@@ -37,7 +37,7 @@ import ch.qos.logback.core.read.ListAppender;
 /**
  * The host side of one run, without a shell: a stopping run forwards no call (Q-C4), {@code close()} drains the reply
  * writes already started before the run directory is deleted (§8), and the byte caps never split a UTF-8 character
- * (§7).
+ * (§9).
  */
 @DisplayName("ShellProgramRun — stopping, the reply drain, UTF-8-safe output and logs")
 class ShellProgramRunTest {

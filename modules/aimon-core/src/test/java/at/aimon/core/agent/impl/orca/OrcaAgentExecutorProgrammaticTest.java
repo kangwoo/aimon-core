@@ -94,7 +94,7 @@ import at.aimon.core.tracing.impl.DefaultTracer;
 import at.aimon.core.tracing.impl.InMemoryTraceSpanStore;
 
 /**
- * {@code ExecuteCode} through the main loop (ptc.md §6.2, §12.2): the spans and attributes of programmatic tool
+ * {@code ExecuteCode} through the main loop (ptc.md §5.2, §11.4): the spans and attributes of programmatic tool
  * calling, and the language-change notice, which is read from the conversation the loop sends.
  */
 @DisplayName("OrcaAgentExecutor — ExecuteCode's trace and language notice")
@@ -119,7 +119,7 @@ class OrcaAgentExecutorProgrammaticTest {
         hooks = new DefaultHookRegistry();
     }
 
-    // ---------------------------------------------------------------- tracing (§12.2)
+    // ---------------------------------------------------------------- tracing (§11.4)
 
     @Test
     @DisplayName("ExecuteCode's span carries ptc.language; its nested call is a TOOL span under it, tool.path=code;"
@@ -186,7 +186,7 @@ class OrcaAgentExecutorProgrammaticTest {
                         .doesNotContainKey(CodeSpanAttributes.UNAVAILABLE_REASON));
     }
 
-    // ---------------------------------------------------------------- language notice (§6.2)
+    // ---------------------------------------------------------------- language notice (§11.3)
 
     @Test
     @DisplayName("the language changes between turns: turn 2's first tool result carries the notice, a later one"

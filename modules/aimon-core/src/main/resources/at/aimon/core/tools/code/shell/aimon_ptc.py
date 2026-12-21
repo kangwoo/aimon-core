@@ -1,7 +1,7 @@
 """AIMON programmatic tool calling runtime.
 
 Runs one model-written Python program inside a sandbox and turns its tool calls into authenticated requests to the
-host (docs/design/tool/programmatic-tool-calling-shell.md §6, §7). Started by the shell engine as
+host (docs/design/tool/programmatic-tool-calling-shell.md §5, §6). Started by the shell engine as
 
     python3 -I -u "$AIMON_RUN_DIR/aimon_ptc.py"
 
@@ -12,7 +12,7 @@ are read.
 The program and this runtime are one process, so nothing here is a boundary: every rule below is enforced again by
 the host. These rules only keep the normal path right.
 
-Processes (§6, §8). The process the shell started forks at once and becomes the ANCHOR: it stays in the shell's
+Processes (§7, §8). The process the shell started forks at once and becomes the ANCHOR: it stays in the shell's
 process group, reads no secret, runs no program, keeps the write end of a pipe and waits. Its child is the RUNTIME:
 it makes a process group of its own, so that ending the run itself (output limit, violation) can kill that group
 without killing the shell's wrapper, which still has to finish. Before it reads the key the runtime starts a WATCHDOG
@@ -214,7 +214,7 @@ def _finish(status, error=None, join_sweep=True):
 def _end_process(code):
     """Ends the run now: the runtime's process group (the watchdog included) when it leads one, or this process alone.
 
-    The group is the runtime's own, never the shell's: the anchor survives and the wrapper finishes (§6)."""
+    The group is the runtime's own, never the shell's: the anchor survives and the wrapper finishes (§7)."""
     if _state.get("leader"):
         try:
             os.killpg(os.getpgrp(), signal.SIGKILL)
@@ -229,7 +229,7 @@ def _violation(message):
 
 
 def _watch():
-    """Ends the program when its output passes the limit; it can write to fd 1 and 2 directly (§11)."""
+    """Ends the program when its output passes the limit; it can write to fd 1 and 2 directly (§12)."""
     limit = _state["max_output_bytes"]
     while not _finished.is_set():
         time.sleep(0.1)
@@ -439,7 +439,7 @@ class _ProgramFormatter(logging.Formatter):
 
 
 def _install_printers(source):
-    """Routes every printer of an uncaught exception through _format_program_exception (§11)."""
+    """Routes every printer of an uncaught exception through _format_program_exception (§5)."""
     linecache.cache[PROGRAM_FILE] = (len(source), None, source.splitlines(True), PROGRAM_FILE)
     threading.excepthook = _thread_excepthook
     sys.unraisablehook = _unraisable_hook

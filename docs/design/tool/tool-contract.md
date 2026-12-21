@@ -1,6 +1,6 @@
 # 도구 계약 (Tool Contract)
 
-> **Status**: IMPLEMENTED — `aimon-core` 의 `at.aimon.core.agent.tool{,.schema,.generic,.permission,.execution}`, `at.aimon.core.toolinvocation`, `at.aimon.core.llm.ToolUse`. 스키마 검증의 기본 모드는 `WARN` 이고 `ENFORCE` 승격은 [TC-1](../../backlog/tool-contract-open-items.md) 이다.
+> **Status**: IMPLEMENTED — `aimon-core` 의 `at.aimon.core.agent.tool{,.schema,.generic,.permission,.execution}`, `at.aimon.core.toolinvocation`, `at.aimon.core.tools.code`(브리지), `at.aimon.core.llm.ToolUse`. 스키마 검증의 기본 모드는 `WARN` 이고 `ENFORCE` 승격은 [TC-1](../../backlog/tool-contract-open-items.md) 이다.
 
 ---
 
@@ -14,7 +14,9 @@
 | 주제 | 문서 |
 |---|---|
 | `timeout`, 출력 상한, 프로세스 종료, `Bash` 결과 | [셸 계약](shell-contract.md) |
-| 부작용 선언과 실링·승인 게이트의 읽기 규칙 | [부작용 축](side-effect-axes.md) |
+| 부작용 선언과 실링·승인 관문의 읽기 규칙 | [부작용 축](side-effect-axes.md) |
+| 단일 입구, `ToolCallOrigin`, 천장(상속과 좁히기) | [도구 호출 디스패처](tool-call-dispatcher.md) |
+| 코드가 부른 도구의 경로와 코드 경로 규칙 | [프로그래매틱 도구 호출](programmatic-tool-calling.md) |
 | `ConcurrencyBehavior` 와 배치 병렬 실행 | [병렬 실행](parallel-execution.md) |
 | 도구를 작성하는 방법 | [도구 개발 가이드](../../features/tool/tool-development-guide.md) |
 
@@ -28,11 +30,14 @@ LlmResponse (tool_use)
       ▼
 ToolUse                        ← JSON null 을 버린다
       │
-      ▼
+      │    ExecuteCode → DefaultToolCallBridge   ← 코드가 부른 도구. ToolCallOrigin.code 로 들어온다
+      │                               │
+      ▼                               ▼
 ToolCallDispatcher             ← 루프가 바인딩한 단일 입구 (DefaultToolCallDispatcher)
       │
       ▼
-SingleToolInvoker              ← PermissionRequest 훅 → 승인 게이트 → PreTool 훅 (입력을 고칠 수 있다)
+SingleToolInvoker              ← 코드 전용 도구의 직접 호출 거절 (직접 경로만)
+                                 → PermissionRequest 훅 → 승인 관문 → PreTool 훅 (입력을 고칠 수 있다)
       │
       ▼
 DefaultToolExecutionManager    ← 허용 목록 → 부작용 실링
@@ -50,14 +55,20 @@ SingleToolInvoker              ← PostTool 훅 → 환경 알림 드레인
 순서마다 이유가 있다.
 
 - **스키마 검증은 권한 뒤에 온다.** 순서를 바꾸면 허용되지 않은 도구의 스키마 위반 메시지로 도구의 존재 여부가 샌다.
-- **승인 게이트는 PermissionRequest 훅 뒤에 온다.** 거부할 훅이 사용자에게 먼저 프롬프트 비용을 물리지 않게 한다.
+- **코드 전용 도구의 직접 호출 거절은 PermissionRequest 훅 앞에 온다.** 에이전트가 코드에만 연 도구(programmatic-only)는 직접
+  제안에서 빠지지만 이름이 `ExecuteCode` 설명에 있어 모델이 직접 부를 수 있다. 거절은 제안 필터와 같은 원천(그 iteration 의 제안
+  문맥)을 읽으므로 둘이 어긋나지 않고, 제안되지 않은 호출은 훅과 승인 비용을 쓰지 않는다.
+- **승인 관문은 PermissionRequest 훅 뒤에 온다.** 거부할 훅이 사용자에게 먼저 프롬프트 비용을 물리지 않게 한다.
 - **허용 목록과 스키마는 PreTool 훅이 고친 입력을 판정한다.** 훅이 고친 뒤의 값이 실제로 실행되는 값이기 때문이다.
 - **허용 목록이 비면 그 검사를 건너뛴다.** 빈 목록은 제한이 없다는 뜻이다.
 - **환경 알림은 맨 마지막에 드레인한다.** 어느 훅도 알림을 보거나 고칠 수 없고, 훅의 셸 명령이 일으킨 알림도 함께 나간다.
 
-`SingleToolInvoker` 는 메인 루프(`OrcaAgentExecutor`), 포크 루프(`DefaultSubagentExecutor`), 슬래시 명령의 스킬 루프
-(`LlmSkillExecutor`)가 모두 [도구 호출 디스패처](tool-call-dispatcher.md) `DefaultToolCallDispatcher` 를 거쳐 공유한다. 권한 훅의
-순서가 루프마다 어긋나면 보안 문제가 되므로 순서를 한 컴포넌트에 둔다. 환경 알림의 뜻은
+코드가 부른 도구도 같은 관문을 같은 순서로 지난다. 다만 코드 경로에서는 PreTool 훅의 ASK 가 거절로 승격되고, 승인 관문은 묻지 않고
+기억된 답만 쓴다. 그 이유와 브리지가 먼저 거는 규칙은 [프로그래매틱 도구 호출](programmatic-tool-calling.md) 의 "코드가 부른 도구의 경로"
+절이 정한다.
+
+관문의 순서는 `SingleToolInvoker` 한 곳에 있다. 세 루프와 코드 경로가 모두 도구 호출 디스패처를 거쳐 이곳에 닿는다(루프 목록은
+[도구 호출 디스패처](tool-call-dispatcher.md)). 권한 훅의 순서가 루프마다 어긋나면 보안 문제가 되기 때문이다. 환경 알림의 뜻은
 [실행 환경](execution-environment.md) 이 정한다.
 
 ---
@@ -144,13 +155,18 @@ SingleToolInvoker              ← PostTool 훅 → 환경 알림 드레인
 |---|---|
 | `ArtifactAwareEditTool`, `ArtifactAwareWriteTool` | 바깥 도구로 이미 관문을 지난 호출을 감싼 도구에 넘긴다 |
 | `RecentFilesRestoreHook` | 훅이 스스로 만든 `file_path` 입력으로 `ReadTool` 만 부른다 |
-| `ReActLlmDeriver` | 도구 집합이 닫혀 있고 닿는 부작용이 `ObservationStore` 하나다. 파생은 무인으로 돌아 승인 게이트를 놓으면 언제나 실패한다 |
+| `ReActLlmDeriver` | 도구 집합이 닫혀 있고 닿는 부작용이 `ObservationStore` 하나다. 파생은 무인으로 돌아 승인 관문을 놓으면 언제나 실패한다 |
 | `RoutineExecutor` | 발화 시점에는 오류를 고칠 모델이 없다. 루틴을 검사하는 자리는 예약 시점이다(`ScheduledTaskPolicy`). 예약 시점의 스키마 검증은 [TC-3](../../backlog/tool-contract-open-items.md) 다 |
 
 규칙은 호출뿐 아니라 메서드 참조(`tool::execute`)까지 보고, 패키지 문자열이 아니라 클래스 리터럴을 쓴다. 아무것도 매치하지 않는
 규칙은 실패하지 않고 조용히 통과하기 때문이다.
 
 이 규칙은 코어 테스트 클래스패스 안만 본다. 다른 저장소의 데코레이터는 그쪽 빌드가 확인한다.
+
+같은 테스트가 관문 실행기(`ToolExecutionManager`)의 호출도 `at.aimon.core.toolinvocation..` 안으로 묶는다. 스키마 관문만 지키면 훅과
+승인 관문을 건너뛰는 호출을 막지 못하기 때문이다. 이 입구 규칙은 [도구 호출 디스패처](tool-call-dispatcher.md) 가 정본이다.
+
+rewake 리플레이는 이 목록에 없다. 세션 없는 에이전트 실행으로 돌아 메인 루프의 디스패처와 `SingleToolInvoker` 를 지나기 때문이다.
 
 ---
 
@@ -188,7 +204,10 @@ SingleToolInvoker              ← PostTool 훅 → 환경 알림 드레인
 6. 그 밖 → 거부
 7. 3~5 가 허용했고 도구가 위임을 선언했다 → 위임 대상 도구의 항목으로 2·3·4 를 한 번 더 적용
 
-`SkillPermissionManager` 는 스킬 `allowed-tools` 의 인자 패턴을 `ToolPattern` 으로 직접 비교하므로 이 순서를 지나지 않는다.
+스킬의 `allowed-tools` 도 이 순서를 지난다. 슬래시·인라인·포크 스킬은 호출자의 허용 목록과 스킬의 목록을 `AllowedTools.intersect` 로
+좁힌 천장 아래에서 돌고(상속 규칙은 [도구 호출 디스패처](tool-call-dispatcher.md)), 그 목록이 이 검증기로 판정된다.
+`at.aimon.core.skill.permission.SkillPermissionManager` 는 어디서도 생성되지 않는 클래스이고 판정에 참여하지 않는다. 제거는
+[TC-35](../../backlog/tool-contract-open-items.md) 다.
 
 ### 6.3 판정할 수 없으면 거부다
 
@@ -333,7 +352,10 @@ TOCTOU 가 남으므로 격리 경계가 되지 않는다.
 
 | 관심사 | 파일 |
 |---|---|
+| 단일 입구 | `toolinvocation/DefaultToolCallDispatcher.java` |
 | 호출 파이프라인 | `toolinvocation/SingleToolInvoker.java` |
+| 코드 경로 입구 | `tools/code/DefaultToolCallBridge.java` |
+| 스킬 천장 좁히기 | `agent/tool/permission/AllowedTools.java`, `toolinvocation/ToolCallNarrowing.java` |
 | 허용 목록·실링·실행기 호출 | `agent/tool/DefaultToolExecutionManager.java` |
 | 스키마 관문 | `agent/tool/execution/DefaultToolExecutor.java` |
 | 입력 정규화 | `llm/ToolUse.java`, `agent/tool/ToolInput.java`, `base/NullSafeMaps.java` |
@@ -348,6 +370,8 @@ TOCTOU 가 남으므로 격리 경계가 되지 않는다.
 
 ## 13. 관련 문서
 
+- [도구 호출 디스패처](tool-call-dispatcher.md) — 단일 입구, `ToolCallOrigin`, 천장
+- [프로그래매틱 도구 호출](programmatic-tool-calling.md) — 코드가 부른 도구의 경로
 - [셸 계약](shell-contract.md) — `Bash` 가 실제로 무엇을 끝내는가
 - [실행 환경](execution-environment.md) — 도구가 환경에서 파일 시스템과 셸을 받는 규칙
 - [병렬 실행](parallel-execution.md) — `ConcurrencyBehavior` 와 병렬 게이트

@@ -9,7 +9,7 @@ import java.util.Objects;
 /**
  * Reads the programmatic tool calling keys — {@code programmatic-tools}, {@code programmatic-only},
  * {@code programmatic-engine} and {@code shell-engine-tool-scope} — out of a definition's frontmatter
- * ({@code docs/design/tool/programmatic-tool-calling.md} §7.2). Agent, subagent and skill definitions take the same
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §6.2). Agent, subagent and skill definitions take the same
  * four keys, so they share one reading of them.
  *
  * <p>

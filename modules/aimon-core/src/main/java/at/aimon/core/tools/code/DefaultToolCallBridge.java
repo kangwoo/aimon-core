@@ -50,7 +50,7 @@ import at.aimon.core.tracing.TracePayloadPolicy;
 import at.aimon.core.tracing.Tracer;
 
 /**
- * The bridge of one {@code ExecuteCode} call ({@code docs/design/tool/programmatic-tool-calling.md} §8, §9, §13): the
+ * The bridge of one {@code ExecuteCode} call ({@code docs/design/tool/programmatic-tool-calling.md} §7, §8, §12): the
  * part of running a program that does not depend on its language.
  *
  * <p>
@@ -68,8 +68,8 @@ import at.aimon.core.tracing.Tracer;
  *
  * <p>
  * When the run is traced ({@link ToolContextKeys#TRACER}), every call the program asks for gets a {@code TOOL} span
- * under the {@code ExecuteCode} call's own (§12.2): one around the dispatch, closed on the bridge's thread whatever the
- * bridge's state, so a result that arrives after {@code CLOSED} is still recorded there (§13.2); and a zero-length one,
+ * under the {@code ExecuteCode} call's own (§11.4): one around the dispatch, closed on the bridge's thread whatever the
+ * bridge's state, so a result that arrives after {@code CLOSED} is still recorded there (§12.2); and a zero-length one,
  * marked {@code ptc.refused}, for a call refused before the dispatcher. Nested spans carry the outcome's summary only,
  * never the result's content: that is data the program filters, often bulk.
  *
@@ -249,7 +249,7 @@ final class DefaultToolCallBridge implements ToolCallBridge {
                             ToolCallOrigin.code(parentToolUseId, language),
                             span == null ? context : ToolSpans.contextUnder(span, context));
             if (span != null) {
-                // The run's payload policy (§12.2): nested spans record what the direct spans record. Absent is
+                // The run's payload policy (§11.4): nested spans record what the direct spans record. Absent is
                 // summary only, as before the key existed.
                 ToolSpans.recordOutcome(span, result.isError(), result.getText(),
                         context.get(ToolContextKeys.TRACE_PAYLOAD_POLICY).orElse(TracePayloadPolicy.summaryOnly()));
@@ -270,7 +270,7 @@ final class DefaultToolCallBridge implements ToolCallBridge {
 
     /**
      * Ends the bridge: refuses every later call, trips the child signal, and waits — at most {@code wait} — for the
-     * calls still running, as the direct path waits for a sequential tool before it moves on (§13.2).
+     * calls still running, as the direct path waits for a sequential tool before it moves on (§12.2).
      *
      * @param wait
      *            the most to wait (must not be null)

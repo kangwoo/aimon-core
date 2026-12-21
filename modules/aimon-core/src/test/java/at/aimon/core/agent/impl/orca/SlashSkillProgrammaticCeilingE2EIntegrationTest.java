@@ -85,8 +85,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 /**
- * E2E regression test for the programmatic ceiling a slash skill puts on the forks it spawns (PTC design B.6,
- * review-3 Blocking).
+ * E2E regression test for the programmatic ceiling a slash skill puts on the forks it spawns
+ * ({@code docs/design/tool/tool-call-dispatcher.md} §5.2).
  *
  * <p>
  * An inline slash skill runs its own loop through the agent's dispatcher narrowed to the skill. That narrowed

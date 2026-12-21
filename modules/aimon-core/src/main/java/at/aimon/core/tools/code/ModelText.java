@@ -1,7 +1,7 @@
 package at.aimon.core.tools.code;
 
 /**
- * Makes model-written text safe to put in a host log ({@code docs/design/tool/programmatic-tool-calling.md} §12.2):
+ * Makes model-written text safe to put in a host log ({@code docs/design/tool/programmatic-tool-calling.md} §11.5):
  * every control character becomes {@code \xNN}, each line is capped, and so is the number of lines. A CLI whose log
  * goes to the terminal therefore cannot be made to paint a forged screen with ANSI escapes or to show a fake log line.
  *

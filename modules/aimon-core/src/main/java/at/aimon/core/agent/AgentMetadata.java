@@ -168,7 +168,7 @@ public final class AgentMetadata {
     /**
      * Returns what this agent opens to model-written code, from AGENT.md frontmatter {@code programmatic-tools},
      * {@code programmatic-only} and {@code programmatic-engine} ({@code docs/design/tool/programmatic-tool-calling.md}
-     * §7.2).
+     * §6.2).
      *
      * @return the settings ({@link ProgrammaticToolSettings#none()} when the agent opens nothing — then
      *         {@code ExecuteCode} is not offered)

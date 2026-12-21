@@ -172,7 +172,7 @@ starts are under that ceiling too. A skill whose list shares no tool with the cu
 error and its instructions are not added. The programmatic tool calling keys (`programmatic-tools` and the rest) are
 narrowed together, so invoking a skill without them takes `ExecuteCode` away for the rest of that execution. The model
 is told in one line of the skill result. The full rule is in
-[programmatic tool calling §7.2](../../design/tool/programmatic-tool-calling.md#72-에이전트-설정).
+[tool call dispatcher §5.3](../../design/tool/tool-call-dispatcher.md#53-모델이-부른-인라인-스킬).
 
 An example (fork mode):
 

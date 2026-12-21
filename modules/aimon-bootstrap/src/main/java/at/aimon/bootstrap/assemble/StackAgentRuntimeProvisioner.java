@@ -310,7 +310,7 @@ public final class StackAgentRuntimeProvisioner implements AgentRuntimeProvision
         if (memoryToolProvider != null) {
             toolProviders.add(memoryToolProvider);
         }
-        // ExecuteCode over the stack's engines, which outlive every runtime (programmatic-tool-calling design §9).
+        // ExecuteCode over the stack's engines, which outlive every runtime (programmatic-tool-calling design §8.3).
         if (executeCodeToolProvider != null) {
             toolProviders.add(executeCodeToolProvider);
         }

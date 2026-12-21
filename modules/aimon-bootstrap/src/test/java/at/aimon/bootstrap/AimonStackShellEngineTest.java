@@ -38,7 +38,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 /**
- * The shell engine through {@code aimon-bootstrap} (shell doc §12.2, design §5.2): with {@code programmaticEnabled}
+ * The shell engine through {@code aimon-bootstrap} (shell doc §13.2, design §8.3): with {@code programmaticEnabled}
  * the stack discovers the Python engine {@code aimon-core} registers, its one {@code ExecuteCode} offers Python on a
  * sandboxed environment and nothing on a host one, and the application's {@code shell-engine-tool-scope} reaches it.
  */

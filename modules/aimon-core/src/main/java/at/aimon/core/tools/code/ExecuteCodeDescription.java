@@ -9,7 +9,7 @@ import at.aimon.core.programmatic.CodeExecutionEngine;
 import at.aimon.core.programmatic.CodeExecutionLimits;
 
 /**
- * The description {@code ExecuteCode} is offered with ({@code docs/design/tool/programmatic-tool-calling.md} §6.3): the
+ * The description {@code ExecuteCode} is offered with ({@code docs/design/tool/programmatic-tool-calling.md} §5.3): the
  * usage guidance for the chosen language, then the function declarations of the callable set.
  *
  * <p>
@@ -41,7 +41,8 @@ final class ExecuteCodeDescription {
         if (python) {
             // The functions are injected (real models otherwise guess `from functions import ...`, backlog TC-27).
             // The runtime starts an event loop only for a program with top-level await, so a program's own
-            // asyncio.run(main()) works too, and asyncio and json are pre-imported (ptc-leftovers-core §1.5).
+            // asyncio.run(main()) works too, and asyncio and json are pre-imported (programmatic-tool-calling-shell
+            // design §5).
             out.append("- The functions below are already defined as globals: call them directly and do not import "
                     + "them. Each is a coroutine that returns a string (").append(call)
                     .append("); the format of the string is in the function's description — parse it yourself, for "

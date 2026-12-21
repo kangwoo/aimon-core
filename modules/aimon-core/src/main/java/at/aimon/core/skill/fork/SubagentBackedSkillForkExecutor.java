@@ -141,7 +141,8 @@ public final class SubagentBackedSkillForkExecutor implements SkillForkExecutor 
         // Programmatic tool calling follows the subagent: in fork mode the skill *is* the fork, so a skill without
         // programmatic keys defers to its target's opt-in, and one that declares them narrows it. The caller's
         // settings are the ceiling either way, applied by the execution manager as for any fork. (An inline skill is
-        // different: without keys it is a ceiling of "nothing" for the forks it spawns — B-DV1.)
+        // different: without keys it is a ceiling of "nothing" for the forks it spawns — tool-call-dispatcher design
+        // §5.2.)
         final ProgrammaticToolSettings skillProgrammatic = skill.getMetadata().getProgrammatic();
         final Subagent effectiveTarget = skillProgrammatic.isEnabled()
                 ? SubagentToolScope.withProgrammatic(allowListBound,

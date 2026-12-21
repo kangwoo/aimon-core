@@ -929,7 +929,7 @@ public boolean detachesWork(ToolInput input) {
 - **내장 도구는 `dataReach()` 를 반드시 선언한다.** `ProgrammaticToolDeclarationArchitectureTest` 가 검사한다.
 - **LLM·위키·포크에 닿는 도구는 `isCodeCallable()` 을 `false` 로 재정의한다.** 같은 테스트가 클래스 그래프로 검사한다.
 
-정의는 [프로그래매틱 도구 호출](../../design/tool/programmatic-tool-calling.md) §7.1, 결정 15 다.
+정의는 [프로그래매틱 도구 호출](../../design/tool/programmatic-tool-calling.md) §6.1, 결정 15 다.
 
 ---
 
@@ -964,8 +964,10 @@ public ConcurrencyBehavior getConcurrencyBehavior() {
 
 `CONCURRENT_SAFE`로 선언하기 전에 다음을 모두 만족하는지 확인한다. 하나라도 불확실하면 `SEQUENTIAL`로 둔다.
 
-- [ ] **부수효과가 없거나 멱등인가?** 파일/샌드박스/외부 상태를 변조하지 않는다 (읽기 전용 또는 동일 입력에
-      동일 결과). `Edit`/`Write`/`Bash`/`TodoWrite`처럼 변조하는 도구는 반드시 `SEQUENTIAL`.
+- [ ] **부수효과가 없거나, 순서를 바꿔 돌아도 결과가 같은가?** 파일/샌드박스/외부 상태를 변조하지 않거나, 같은
+      배치의 다른 호출과 어느 순서로 돌아도 결과가 같다. 멱등만으로는 충분하지 않다 — 같은 대상을 다른 값으로
+      덮어쓰는 두 호출은 각각 멱등이어도 순서에 따라 결과가 다르다. `Edit`/`Write`/`Bash`/`TodoWrite`처럼 변조하는
+      도구는 반드시 `SEQUENTIAL`.
 - [ ] **공유 가변 상태를 thread-safe 하게만 만지는가?** `ToolContext`로 전달되는 값 중 도구가 변조하는
       가변 객체가 있다면 thread-safe 여야 한다. 예: `ReadTool`이 변조하는 `FILE_STAMPS_KEY` 맵은 executor가
       실행마다 `new ConcurrentHashMap<>()`으로 주입한다. **새 도구가 mutable 상태를 `ToolContext`에 넣고

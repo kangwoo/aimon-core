@@ -8,7 +8,7 @@ import at.aimon.core.agent.interrupt.CancellationSignal;
 import at.aimon.core.llm.ToolDefinition;
 
 /**
- * One program for an engine to run ({@code docs/design/tool/programmatic-tool-calling.md} §9).
+ * One program for an engine to run ({@code docs/design/tool/programmatic-tool-calling.md} §8).
  *
  * <p>
  * Immutable. Use {@link #builder()}.

@@ -340,7 +340,7 @@ public final class ToolSpec {
 
     /**
      * Returns the application's {@code shell-engine-tool-scope}: how far the tools an agent opens to the shell engine
-     * may reach ({@code docs/design/tool/programmatic-tool-calling-shell.md} §12.2). An agent can only narrow it.
+     * may reach ({@code docs/design/tool/programmatic-tool-calling-shell.md} §13.2). An agent can only narrow it.
      *
      * @return the scope (never null; {@link ShellEngineToolScope#ENVIRONMENT} unless set)
      */

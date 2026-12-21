@@ -12,14 +12,14 @@ import at.aimon.core.programmatic.CodeExecutionOutcome;
 import at.aimon.core.programmatic.CodeExecutionStatus;
 
 /**
- * Formats what the model observes of one program ({@code docs/design/tool/programmatic-tool-calling.md} §12.1): the
+ * Formats what the model observes of one program ({@code docs/design/tool/programmatic-tool-calling.md} §11.1): the
  * standard output (cut at the limit), a JavaScript return value, then the side channels the bridge collected — notices,
  * hook feedback, logs — and a one-line summary of the calls.
  *
  * <p>
  * The summary is the last line of every observation, success or error, and names the program's language
  * ({@code [ExecuteCode (Python): …]}): it is the persisted marker {@link ExecuteCodeLanguageNotice} reads to tell
- * whether the conversation's earlier programs were in another language (§6.2).
+ * whether the conversation's earlier programs were in another language (§11.3).
  *
  * <p>
  * Stateless.
@@ -49,7 +49,7 @@ final class ExecuteCodeObservation {
         final int maxLogChars = limits.getMaxLogChars();
         final StringBuilder out = new StringBuilder();
         out.append(cut(outcome.getStdout(), maxObservationChars));
-        // Output and return value share one budget, so the observation stays within the limit (§13.1).
+        // Output and return value share one budget, so the observation stays within the limit (§12.1).
         final int left = Math.max(0, maxObservationChars - Math.min(outcome.getStdout().length(), maxObservationChars));
         outcome.getReturnValue().ifPresent(value -> {
             if (out.length() > 0 && out.charAt(out.length() - 1) != '\n') {
@@ -65,7 +65,7 @@ final class ExecuteCodeObservation {
     /**
      * The error text of a program that did not complete. A program stopped from outside — {@code TIMED_OUT} or
      * {@code LIMIT_EXCEEDED} — keeps the standard output it printed before the stop, cut at the same limit as a
-     * completed program's; the other statuses carry none (§12.1).
+     * completed program's; the other statuses carry none (§11.1).
      */
     // Every argument is a distinct part of the observation; bundling them would only move the list.
     @SuppressWarnings("checkstyle:ParameterNumber")
@@ -80,7 +80,7 @@ final class ExecuteCodeObservation {
                 || outcome.getStatus() == CodeExecutionStatus.LIMIT_EXCEEDED) {
             out.append("\nSplit the work into smaller programs and run them one at a time.");
             // The program was stopped from outside, not broken: what it printed says how far it got, which the model
-            // needs to split the rest — and not to redo calls whose effects were already applied (§12.1).
+            // needs to split the rest — and not to redo calls whose effects were already applied (§11.1).
             if (!outcome.getStdout().isEmpty()) {
                 out.append("\n\n[output before the stop]\n")
                         .append(cut(outcome.getStdout(), limits.getMaxObservationChars()));

@@ -164,7 +164,7 @@ description: "코드 리뷰 가이드"
 끝날 때까지 간다. 그동안 그 실행이 띄우는 fork 와 background 워크플로도 그 천장 아래에 있다. 목록이 현재 천장과 하나도 겹치지 않는
 스킬은 도구 오류로 거절되고 지시문이 들어가지 않는다. 프로그래매틱 도구 호출 키(`programmatic-tools` 등)도 같이 좁혀지므로, 키가 없는
 스킬을 부르면 그 실행의 남은 부분에서 `ExecuteCode` 가 빠진다. 모델은 스킬 결과의 한 줄로 이를 듣는다. 규칙 전체는
-[프로그래매틱 도구 호출 §7.2](../../design/tool/programmatic-tool-calling.md#72-에이전트-설정) 에 있다.
+[도구 호출 디스패처 §5.3](../../design/tool/tool-call-dispatcher.md#53-모델이-부른-인라인-스킬) 에 있다.
 
 예시 (fork-mode):
 

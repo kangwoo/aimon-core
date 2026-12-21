@@ -43,7 +43,7 @@ import at.aimon.core.tools.ToolContextKeys;
 import at.aimon.programmatic.testkit.ScriptedToolCallBridge;
 
 /**
- * The host re-enforces every channel and reply rule (shell doc §7, §14): these tests do not run the real runtime but a
+ * The host re-enforces every channel and reply rule (shell doc §6, §15): these tests do not run the real runtime but a
  * shell that plays it — and a second writer next to it — line by line, holding the run's key as a co-resident process
  * that read it would.
  */

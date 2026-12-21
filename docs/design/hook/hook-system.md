@@ -218,6 +218,9 @@ OR(`|`)** 뿐이다 — `CompositePredicate.and` 는 코드에서만 닿고, 정
 문법이 된다. 대신 컨텍스트는 **out-of-band** 로만 간다 — `ShellHookPayload` 가 발화 컨텍스트를 JSON 으로
 **stdin** 에 실어 보내고, 보조로 `AIMON_*` 환경변수를 준다.
 
+훅이 보는 호출 경로 — `preTool` · `postTool` · `permissionRequest` 컨텍스트의 `ToolCallOrigin` 과 셸 훅의
+`AIMON_TOOL_PATH` · `AIMON_TOOL_PARENT_ID` — 는 [도구 호출 디스패처](../tool/tool-call-dispatcher.md) 가 정한다.
+
 ### 5.2 exit 2 = veto
 
 셸 훅은 fire-and-forget 이 아니다. **exit 2 는 거부**이고 stderr 가 사유다(Claude Code parity).

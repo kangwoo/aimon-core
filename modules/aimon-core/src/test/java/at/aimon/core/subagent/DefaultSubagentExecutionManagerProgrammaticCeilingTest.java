@@ -40,7 +40,7 @@ import ch.qos.logback.core.read.ListAppender;
 
 /**
  * The programmatic ceiling: a fork's own {@code programmatic-tools} are narrowed by its caller's settings, and a
- * caller without any is a ceiling of "nothing" (B-DV1).
+ * caller without any is a ceiling of "nothing" (tool-call-dispatcher design §5.2).
  */
 @DisplayName("DefaultSubagentExecutionManager — caller programmatic ceiling")
 class DefaultSubagentExecutionManagerProgrammaticCeilingTest {

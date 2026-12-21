@@ -235,7 +235,7 @@ shell-engine-tool-scope: host      # 선택. 애플리케이션 값보다 좁게
 - 기본값: 없음 — 스킬은 코드에 아무것도 열지 않는다(`SkillMetadata.getProgrammatic()` 이 `none()`).
 - **실효 설정 = 스킬 선언 ∩ 호출자.** 인라인 스킬이 쓰는 설정은 이 선언을 호출자(메인 에이전트)의 실효 설정으로 좁힌 것이다.
   호출자가 PTC 를 켜지 않았으면 스킬도 `ExecuteCode` 를 받지 못한다. 좁히기 규칙은
-  [PTC 설계](../design/tool/programmatic-tool-calling.md) §7.2.
+  [PTC 설계](../design/tool/programmatic-tool-calling.md) §6.3, 천장의 상속은 [도구 호출 디스패처](../design/tool/tool-call-dispatcher.md) §5.
 - **스킬이 띄우는 포크의 천장이기도 하다.** 인라인 스킬 안에서 `Task` 로 띄운 서브에이전트는 자기 선언을 이 스킬의 실효 설정으로
   좁힌 것만 쓴다. 키를 선언하지 않은 인라인 스킬은 그 포크에게 "아무것도 없음" 이다 — 에이전트가 PTC 를 켰어도.
 - **포크 모드(`execution.mode: fork`)는 다르다.** 스킬이 곧 포크이므로 대상 서브에이전트(`execution.agent`)의 선언을 쓰고, 스킬이

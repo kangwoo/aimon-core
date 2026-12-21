@@ -73,7 +73,8 @@
 
 그래도 확인과 인터프리터가 경로로 다시 여는 사이의 창은 남는다. 이 검증은 경계가 아니다. 그래서 `hooks.json` 의 정책 훅은
 사본이 아니라 실행 디렉터리에서 돈다. 스킬 훅은 실행 디렉터리를 쓸 수 없을 때 이 매 호출 검증 스테이징으로 물러선다.
-호출자별 경로와 남는 위험은 [훅 변조 경계](../hook/hook-tamper-boundary.md) 가 소유한다.
+호출자별 경로와 남는 위험은 [훅 변조 경계](../hook/hook-tamper-boundary.md) 가 소유한다. 같은 이유로 PTC 셸 엔진도 키를 스테이징
+영역이 아니라 비밀 파일 표지를 단 `RunDirectory` 로 넘긴다([셸 엔진](programmatic-tool-calling-shell.md)의 셸 결정 4).
 
 ## 5. 복사의 원자성
 
@@ -292,6 +293,7 @@ VFS 복사는 POSIX 실행 비트를 남기지 않는다. 쓰기가 `VirtualFile
 - [EE-6](../../backlog/execution-environment-open-items.md): 머티리얼라이저 은퇴. 재검토 트리거를 지키는 자리로 열려 있다.
 - [EE-33](../../backlog/execution-environment-open-items.md): Windows 의 이름 별칭.
 - [EE-82](../../backlog/execution-environment-open-items.md): 허용 루트 링크 스킬의 머티리얼라이즈.
+- [EE-121](../../backlog/execution-environment-open-items.md): 스캔과 머티리얼라이저가 읽지 못한 파일을 다르게 다룬다(§10 의 비대칭).
 
 ## 18. 하지 말 것
 
@@ -312,6 +314,7 @@ VFS 복사는 POSIX 실행 비트를 남기지 않는다. 쓰기가 `VirtualFile
 | 절 | 타입 | 파일 |
 |---|---|---|
 | §3, §4 | `ExecutionEnvironment.stage` 계약 | `environment/ExecutionEnvironment.java` |
+| §4 | `RunDirectory` 비밀 파일 표지 | `shell/RunDirectory.java` |
 | §3, §7, §8 | `StagedResource`, `StageIgnore` | `environment/StagedResource.java`, `environment/StageIgnore.java` |
 | §3~§8, §11, §14 | `LocalStaging` | `environment/impl/LocalStaging.java` |
 | §11 | `LocalIsolatedEnvironment.stage` | `environment/impl/LocalIsolatedEnvironment.java` |

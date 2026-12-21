@@ -136,7 +136,7 @@ public final class ShellCommandResult {
 
     /**
      * Returns why the shell ended the command itself, when it did — a limit of the shell's own, such as a line longer
-     * than the streaming line limit ({@code docs/design/tool/programmatic-tool-calling-shell.md} §13 S8). Empty when
+     * than the streaming line limit ({@code docs/design/tool/execution-environment.md} §14). Empty when
      * the command ended on its own, whatever its exit code; a timeout and a cancellation are exceptions, not results,
      * and are not reported here. A local shell never ends a command itself.
      *

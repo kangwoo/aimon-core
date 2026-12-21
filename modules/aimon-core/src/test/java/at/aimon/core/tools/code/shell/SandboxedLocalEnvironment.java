@@ -18,7 +18,7 @@ import at.aimon.core.shell.impl.local.LocalShell;
 
 /**
  * A local shell and the local runtime file system over one directory, described as a sandbox that declares
- * {@code python3} — what the engine contract suite runs the shell engine on (shell doc §14). The engine sees only the
+ * {@code python3} — what the engine contract suite runs the shell engine on (shell doc §15). The engine sees only the
  * environment SPI, so this is the sandbox shape without a sandbox.
  */
 final class SandboxedLocalEnvironment implements ExecutionEnvironment {

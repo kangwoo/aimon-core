@@ -37,7 +37,7 @@ import at.aimon.core.tracing.impl.DefaultTracer;
 import at.aimon.core.tracing.impl.InMemoryTraceSpanStore;
 
 /**
- * The trace of the calls a program makes (ptc.md §12.2): a {@code TOOL} span per nested call under the
+ * The trace of the calls a program makes (ptc.md §11.4): a {@code TOOL} span per nested call under the
  * {@code ExecuteCode} call's own span, a zero-length one for a call the bridge refused, and nothing that can fail a
  * call when tracing does.
  */

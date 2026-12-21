@@ -267,7 +267,8 @@ class RoutineExecutorTracingTest {
         assertThat(executor.execute(task).isSuccess()).isTrue();
 
         final TraceSpan consumerSpan = toolSpan(task, "Consumer");
-        // The tracer rides beside the metadata, so a step tool that makes calls of its own traces them (§12.2).
+        // The tracer rides beside the metadata, so a step tool that makes calls of its own traces them (tracing design
+        // §4.3).
         assertThat(consumer.context.get().get(ToolContextKeys.TRACER)).contains(tracer);
         // TC-22: and the run's payload policy beside it.
         assertThat(consumer.context.get().get(ToolContextKeys.TRACE_PAYLOAD_POLICY)).isPresent();

@@ -4,7 +4,7 @@ import at.aimon.core.agent.tool.ToolContext;
 import at.aimon.core.environment.ExecutionEnvironment;
 
 /**
- * A language engine for {@code ExecuteCode} ({@code docs/design/tool/programmatic-tool-calling.md} §9).
+ * A language engine for {@code ExecuteCode} ({@code docs/design/tool/programmatic-tool-calling.md} §8).
  *
  * <p>
  * Application-scoped: built once at assembly and closed at shutdown, never per call
@@ -31,7 +31,7 @@ public interface CodeExecutionEngine extends AutoCloseable {
 
     /**
      * Judges at offer time, from static facts only, whether this engine can run code for the offer — no shell command,
-     * no file write (§6.2).
+     * no file write (§5.2).
      *
      * @param facts
      *            the offer's static facts (must not be null)
@@ -60,7 +60,7 @@ public interface CodeExecutionEngine extends AutoCloseable {
 
     /**
      * Returns whether the callable set of this engine is bounded by {@code shell-engine-tool-scope}
-     * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §12.2, design §7.3 step 5): the engine runs code
+     * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §13.2, design §6.4 step 5): the engine runs code
      * where a process co-resident with it can reach its channel to the host and call its tools, so the tools it opens
      * are limited by how far they reach. The default — an engine whose only way out is the bridge, in the host JVM — is
      * not bounded.

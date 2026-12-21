@@ -90,7 +90,7 @@ class GraalJsWorkflowToolTest extends AbstractGraalJsRunTest {
     }
 
     @Test
-    @DisplayName("it starts forks, so it is not code-callable and reaches EXTERNAL (programmatic tool calling §7.1)")
+    @DisplayName("it starts forks, so it is not code-callable and reaches EXTERNAL (programmatic tool calling §6.1)")
     void declaresItsProgrammaticAxes() {
         final GraalJsWorkflowTool workflow = tool(null);
 

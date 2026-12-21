@@ -26,7 +26,7 @@ import at.aimon.core.tools.ToolContextKeys;
 import at.aimon.programmatic.testkit.ScriptedToolCallBridge;
 
 /**
- * The real runtime's output and log tail at their caps (shell doc §7): a large log tail arrives in several
+ * The real runtime's output and log tail at their caps (shell doc §6, §9): a large log tail arrives in several
  * {@code ERR} lines instead of one line over the 64 KiB limit, and neither the tail nor the output cut breaks a UTF-8
  * character.
  */

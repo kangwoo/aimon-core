@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * No comment line in the repository's Java sources, and no prose line in its documentation, is left stranded by a
- * wrap: one or two words alone on a line that the next line continues ({@code docs/design/tool/ptc-features-core.md}
- * A.1, widened to the whole repository by {@code docs/design/tool/ptc-leftovers-core.md} PR 3, backlog TC-21).
+ * wrap: one or two words alone on a line that the next line continues (backlog TC-21). No design document holds
+ * this rule; the sections below are its rationale.
  *
  * <h2>Why it recurs</h2>
  *
@@ -96,7 +96,7 @@ class CommentReflowTest {
     private static final int LINE_LENGTH = 120;
     /**
      * The widest line form B flags: at least 20 columns spare. Calibrated with a throwaway scan of every
-     * {@code modules/*}{@code /src/*}{@code /java} at {@code 318805f5} (ptc-leftovers-core §1.10): form A alone found
+     * {@code modules/*}{@code /src/*}{@code /java} at {@code 318805f5}: form A alone found
      * 546 lines; form B without this bound and the forced-break condition 2 374, mostly hand-wrapped prose at 110–116
      * columns; with both, 212, which sampled as genuine artefacts.
      */

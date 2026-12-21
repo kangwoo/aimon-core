@@ -31,10 +31,10 @@
  * <p>
  * A subagent fork has no {@code SessionId} of its own, so it is keyed by the
  * {@link at.aimon.core.tools.ToolContextKeys#INVOKING_SESSION_ID} it carries and inherits what the user answered in
- * the session that launched it. A run with no session at all — a scheduled routine, a rewake replay — has neither a
- * scope to cache against nor anyone to prompt, and falls to the handler's default, which is deny. That is the
- * fail-safe direction, but it means <b>unattended deployments must either leave the gate unconfigured or supply a
- * handler that can answer without a human</b>; the gate does not quietly approve work no one saw.
+ * the session that launched it. A run with no session at all — a fork a scheduled routine's step starts, a rewake
+ * replay — has neither a scope to cache against nor anyone to prompt, and falls to the handler's default, which is
+ * deny. That is the fail-safe direction, but it means <b>unattended deployments must either leave the gate unconfigured
+ * or supply a handler that can answer without a human</b>; the gate does not quietly approve work no one saw.
  *
  * @see at.aimon.core.agent.tool.SideEffectLevel
  * @see at.aimon.core.hook.execution.AskPromptHandler

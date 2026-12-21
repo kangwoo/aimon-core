@@ -11,7 +11,7 @@ import java.util.Objects;
  * {@link IdempotencyBehavior}, and like them it is independent of the others — a read-only tool can reach the open
  * internet ({@code WebFetch}), and a destructive one can stay inside the environment ({@code Bash}). It answers the
  * question programmatic tool calling has to ask before it hands a tool to model-written code: if that code loops over
- * this tool, where can what it reads go and where can what it sends land (programmatic-tool-calling design §7.1).
+ * this tool, where can what it reads go and where can what it sends land (programmatic-tool-calling design §6.1).
  *
  * <h2>Ordered</h2>
  *

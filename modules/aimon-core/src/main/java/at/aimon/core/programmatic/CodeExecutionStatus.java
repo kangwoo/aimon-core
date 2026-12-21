@@ -1,7 +1,7 @@
 package at.aimon.core.programmatic;
 
 /**
- * How a program run by {@code ExecuteCode} ended ({@code docs/design/tool/programmatic-tool-calling.md} §9, §12.1).
+ * How a program run by {@code ExecuteCode} ended ({@code docs/design/tool/programmatic-tool-calling.md} §8, §11.1).
  */
 public enum CodeExecutionStatus {
 

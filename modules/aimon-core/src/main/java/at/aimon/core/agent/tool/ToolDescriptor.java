@@ -28,7 +28,7 @@ import at.aimon.core.llm.ToolDefinition;
  * <li>{@link #getApprovalKey()} — the name a remembered approval answer is stored under. Default the tool's name; a
  * tool that is the same capability as another (the shell engine's {@code ExecuteCode} and {@code Bash}) returns the
  * other's name, so an answer about one is an answer about both.
- * <li>{@link #isCodeCallable()} and {@link #getDataReach()} — the declarations programmatic tool calling reads (§7.1).
+ * <li>{@link #isCodeCallable()} and {@link #getDataReach()} — the declarations programmatic tool calling reads (§6.1).
  * </ul>
  *
  * <p>

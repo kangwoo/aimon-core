@@ -21,7 +21,7 @@ import at.aimon.core.programmatic.CodeExecutionEngine;
 import at.aimon.core.programmatic.CodeExecutionLimits;
 
 /**
- * The language-change notice's reading of a conversation (ptc.md §6.2): the newest known marker in the view — a
+ * The language-change notice's reading of a conversation (ptc.md §11.3): the newest known marker in the view — a
  * program whose summary is readable in the view or the log, or a delivered notice — against the language offered now.
  */
 @DisplayName("ExecuteCodeLanguageNotice — which language the conversation's programs were in")

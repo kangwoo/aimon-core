@@ -142,7 +142,7 @@ class ExecuteCodeToolTest {
 
     @Test
     @DisplayName("the Python description says the functions are predefined globals, both program shapes work and"
-            + " asyncio and json are already imported; both say results are strings to parse (TC-27, §1.5)")
+            + " asyncio and json are already imported; both say results are strings to parse (TC-27, ptc.md §5.3)")
     void descriptionSaysWhereFunctionsComeFrom() {
         final ExecuteCodeTool python = new ExecuteCodeTool(List.of(new ScriptedEngine(CodeExecutionEngine.PYTHON,
                 ToolGrade.builder().sideEffectLevel(SideEffectLevel.MUTATING)

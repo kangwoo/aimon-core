@@ -26,7 +26,7 @@ import at.aimon.core.tools.ToolContextKeys;
 import at.aimon.programmatic.testkit.ScriptedToolCallBridge;
 
 /**
- * The real runtime's program shapes and what it prints of a failure (ptc-leftovers-core §1.5, §1.7; backlog TC-29):
+ * The real runtime's program shapes and what it prints of a failure (shell doc §5; backlog TC-29):
  * a program runs inside an event loop only when it uses top-level await, so its own {@code asyncio.run(main())} works;
  * {@code asyncio} and {@code json} are pre-imported; and every printer of an uncaught exception — the main thread, a
  * thread, the asyncio logger, an unraisable exception, a warning — shows only the program's own frames, never the
