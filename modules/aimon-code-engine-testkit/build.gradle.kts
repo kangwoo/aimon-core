@@ -1,4 +1,4 @@
-// The engine contract suite of programmatic tool calling (docs/design/tool/programmatic-tool-calling.md §17): two
+// The engine contract suite of programmatic tool calling (docs/design/tool/programmatic-tool-calling.md §16): two
 // engines — the GraalJS engine in aimon-graaljs and the shell engine — must produce the same observation for the same
 // shape of program and give limits and cancellation the same meaning.
 //

@@ -10,7 +10,7 @@ import at.aimon.core.agent.tool.permission.AllowedTools;
 
 /**
  * The tool ceiling of one execution — a turn, a fork or a slash skill — as the model-invoked inline skills it activated
- * have narrowed it ({@code docs/design/tool/programmatic-tool-calling.md} §7.2, register TC-26).
+ * have narrowed it ({@code docs/design/tool/tool-call-dispatcher.md} §5.3, register TC-26).
  *
  * <p>
  * An inline skill adds its instructions to the conversation and runs no loop of its own, so its {@code allowed-tools}
@@ -25,8 +25,8 @@ import at.aimon.core.agent.tool.permission.AllowedTools;
  * The ceiling only narrows. The allow-list becomes the intersection of the current one and the skill's
  * ({@link AllowedTools#intersect}); the programmatic settings become the skill's narrowed by the current ones
  * ({@link ProgrammaticToolSettings#narrowedBy}), so a skill without programmatic keys leaves {@code none()} — the same
- * as on the slash path (B-DV1). A skill whose allow-list shares no tool with the current one is refused, and the
- * ceiling is left as it was. Several inline skills in one execution narrow it cumulatively.
+ * as on the slash path ({@code tool-call-dispatcher.md} §5.2). A skill whose allow-list shares no tool with the current
+ * one is refused, and the ceiling is left as it was. Several inline skills in one execution narrow it cumulatively.
  *
  * <p>
  * Execution-scoped and never persisted, like {@link ToolCallQuota}: the next turn starts from the agent's values. Bound

@@ -14,7 +14,7 @@ import at.aimon.core.programmatic.CodeExecutionOutcome;
 import at.aimon.core.programmatic.CodeExecutionStatus;
 
 /**
- * Which part of an engine's error message a failed program's observation shows (ptc.md §12.1, backlog TC-28): the
+ * Which part of an engine's error message a failed program's observation shows (ptc.md §11.2, backlog TC-28): the
  * last line, except for a syntax error whose last line is the caret — then the message line, with the source line and
  * the caret as an aligned excerpt.
  */

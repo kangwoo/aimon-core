@@ -18,7 +18,7 @@ import at.aimon.core.llm.ToolUseResult;
 import at.aimon.core.tools.EnvironmentNotices;
 
 /**
- * The language-change notice ({@code docs/design/tool/programmatic-tool-calling.md} §6.2): when the language
+ * The language-change notice ({@code docs/design/tool/programmatic-tool-calling.md} §11.3): when the language
  * {@code ExecuteCode} runs changes between executions of a session — its environment went from host to sandboxed — the
  * model is told, once, in an iteration's observation: {@code ExecuteCode now runs Python (was JavaScript)}.
  *

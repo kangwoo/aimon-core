@@ -30,7 +30,7 @@ import at.aimon.core.shell.ShellLineListener;
 
 /**
  * One program's run on the shell engine, host side: the listener of the runtime's channel and the writer of its
- * replies ({@code docs/design/tool/programmatic-tool-calling-shell.md} §7).
+ * replies ({@code docs/design/tool/programmatic-tool-calling-shell.md} §6).
  *
  * <p>
  * The listener runs on the shell's thread. It only verifies, accumulates and hands calls to the bridge, whose
@@ -342,7 +342,7 @@ final class ShellProgramRun implements ShellLineListener {
         }
     }
 
-    /** {"text", "is_error", "retryable"}, the text cut so the payload stays within the reply limit (§7). */
+    /** {"text", "is_error", "retryable"}, the text cut so the payload stays within the reply limit (§6). */
     private byte[] replyPayload(ToolDispatchResult result) {
         String text = result.getText();
         while (true) {
@@ -464,7 +464,7 @@ final class ShellProgramRun implements ShellLineListener {
         }
     }
 
-    /** The program's standard output, without a character the output cap split at its end (§7). */
+    /** The program's standard output, without a character the output cap split at its end (§9). */
     String stdout() {
         synchronized (lock) {
             final byte[] bytes = stdout.toByteArray();

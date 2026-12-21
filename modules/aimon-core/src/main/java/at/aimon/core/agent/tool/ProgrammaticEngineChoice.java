@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /**
  * Which language {@code ExecuteCode} runs model-written code in, as an agent's {@code programmatic-engine} frontmatter
- * key chooses it ({@code docs/design/tool/programmatic-tool-calling.md} §6.2).
+ * key chooses it ({@code docs/design/tool/programmatic-tool-calling.md} §5.2).
  *
  * <p>
  * The choice is made at offer time, once per iteration, from static facts about the execution environment. A chosen

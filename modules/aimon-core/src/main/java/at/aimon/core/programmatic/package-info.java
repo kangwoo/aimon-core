@@ -1,5 +1,5 @@
 /**
- * The engine SPI of programmatic tool calling ({@code docs/design/tool/programmatic-tool-calling.md} §9): the neutral
+ * The engine SPI of programmatic tool calling ({@code docs/design/tool/programmatic-tool-calling.md} §8): the neutral
  * contract between {@code ExecuteCode} ({@code at.aimon.core.tools.code}) and a language engine — the GraalJS engine
  * in {@code aimon-graaljs}, the shell engine in {@code at.aimon.core.tools.code.shell}.
  *

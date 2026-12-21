@@ -15,7 +15,7 @@
 | `Tool` API 를 고치지 않는다 | `execute(ToolInput, ToolContext)` 시그니처는 그대로다. 안전성 선언은 `getInterruptBehavior()` 와 같은 모양의 `default` 메서드다 |
 | 보수적 기본값 | `getConcurrencyBehavior()` 의 기본은 `SEQUENTIAL` 이고 기능도 기본으로 꺼져 있다 |
 | 결과 순서 보존 | 병렬로 돌아도 `ToolUseResult` 목록은 언제나 입력 `toolUses` 순서다 |
-| 책임 분리 | `Tool` 은 선언하고 `ParallelToolDispatcher` 는 분배·조정한다. Pre/PostTool 훅·권한·인터럽트 등록은 실행기가 소유하고 `runner` 콜백으로 넘긴다 |
+| 책임 분리 | `Tool` 은 선언하고 `ParallelToolDispatcher` 는 분배·조정한다. 호출 하나가 지나는 관문(Pre/PostTool 훅·권한·승인·인터럽트 등록)은 `runner` 콜백 안, 곧 [도구 호출 디스패처](tool-call-dispatcher.md) 가 소유한다 |
 
 책임 분리는 `InterruptBehavior` / `InterruptCoordinator` 와 같은 모양이다. 도구가 능력을 선언하고, 별도 조정자가 그것을 어떻게 쓸지 정한다.
 
@@ -117,7 +117,7 @@ default List<ToolUseResult> dispatch(List<ToolUse> toolUses,
 | 값 | 게이트에서 | 쓰는 경우 |
 |---|---|---|
 | `SEQUENTIAL` (기본값) | 배치 전체를 순차로 만든다 | 파일·샌드박스 상태를 바꾸거나, 공유 상태를 비원자적으로 바꾸거나, 이웃 `tool_use` 와 순서 의존이 있다 |
-| `CONCURRENT_SAFE` | 병렬 후보 | 관측 가능한 부작용이 없거나 멱등이고, 공유 가변 상태를 thread-safe 하게만 만진다 |
+| `CONCURRENT_SAFE` | 병렬 후보 | 관측 가능한 부작용이 없거나 같은 배치의 다른 호출과 순서를 바꿔 돌아도 결과가 같고, 공유 가변 상태를 thread-safe 하게만 만진다. 멱등만으로는 충분하지 않다 — 멱등성은 수렴성이다([부작용 축](side-effect-axes.md) §1) |
 | `DEDICATED_THREAD` | `SEQUENTIAL` 로 읽는다 | [§2](#2-2단-게이트) |
 
 `CONCURRENT_SAFE` 선언은 도구 소스가 정본이다. 대표 예는 `ReadTool`, `GrepTool` 이다. 선언 체크리스트는 [도구 개발 가이드](../../features/tool/tool-development-guide.md) 에 있다. 하나라도 불확실하면 `SEQUENTIAL` 이다.
@@ -196,6 +196,7 @@ default List<ToolUseResult> dispatch(List<ToolUse> toolUses,
 | 안전성 선언 enum | `agent/tool/ConcurrencyBehavior.java` |
 | 도구 선언 채널 | `agent/tool/Tool.java` (`getConcurrencyBehavior`) |
 | 디스패처 계약과 eager seam | `agent/tool/ParallelToolDispatcher.java`, `agent/tool/DispatchOptions.java` |
+| `runner` 가 부르는 단일 입구 | `agent/tool/ToolCallDispatcher.java` |
 | 게이트, 풀, 순서 재조립, 2단 상한 | `agent/tool/DefaultParallelToolDispatcher.java` |
 | 설정 | `agent/tool/ToolConcurrencyConfig.java` |
 | 스트리밍 중첩 스케줄러 | `agent/tool/StreamingToolScheduler.java` |
@@ -213,6 +214,7 @@ default List<ToolUseResult> dispatch(List<ToolUse> toolUses,
 - [Orca 실행기](../agent-execution/orca-executor.md) — 스트리밍 툴 중첩
 - [인터럽트](../agent-execution/interrupt.md) — `InterruptBehavior` / `InterruptCoordinator` 분리
 - [부작용 축](side-effect-axes.md) — `SideEffectLevel` 과의 축 분리
+- [도구 호출 디스패처](tool-call-dispatcher.md) — `runner` 가 부르는 단일 입구
 - [도구 계약](tool-contract.md) — `runner` 가 감싸는 호출 경로
 - [포그라운드 Task 병렬 실행](../subagent/parallel-foreground-task.md) — `DEDICATED_THREAD` 와 그것을 펴는 데코레이터
 - [artifact](../agent-execution/artifact.md) — `ArtifactCollector` 의 병렬 안전 설계

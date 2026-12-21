@@ -272,6 +272,10 @@ public interface WorkflowRunner extends AutoCloseable, WorkflowRunController {
 `RunningRunRegistry` 에서 기존 `RunHandle` 을 반환하고, 핸들 부재(다른 노드/재기동)면 typed 예외로
 reject 한다.
 
+스킬이나 포크가 띄운 백그라운드 실행은 그 루프의 천장을 물려받는다 — 제출(`BackgroundSubmission`)이 호출자의 천장을
+싣고 실행기는 점유 전에 그것으로 좁히며, 겹치지 않으면 거절한다(`BackgroundRunRefusedException`). 규칙과 이유는
+[도구 호출 디스패처](../tool/tool-call-dispatcher.md) 의 천장 절이 정한다.
+
 `WorkflowRun` 은 **타입 T 결과를 담지 않는다**(메타만: state, 시각, owner `Principal`,
 `boundRuntimeId`, `lastHeartbeat`). typed 결과는 `RunHandle<T>.await()` — **소유 노드 전용**이다
 (`T` 는 직렬화하지 않는다). `list`/`status`/`stop` 만 `RunStore` 기반 cross-node 다. cross-node 결과가

@@ -18,7 +18,7 @@ import com.tngtech.archunit.lang.ArchRule;
  * design mandates for external modules);
  * <li>the {@code ExecuteCode} engine ({@code at.aimon.graaljs.code..}, and the event loop it runs in
  * {@code internal}) calls tools only through the {@code ToolCallBridge} — never a tool, the execution manager or the
- * invocation pipeline directly ({@code docs/design/tool/programmatic-tool-calling.md} decision 3, §17);
+ * invocation pipeline directly ({@code docs/design/tool/programmatic-tool-calling.md} decision 3, §16);
  * <li>the engine sees only the neutral engine SPI, never {@code at.aimon.core.tools..};
  * <li>{@code at.aimon.graaljs.internal} is used only inside {@code at.aimon.graaljs..}.
  * </ul>

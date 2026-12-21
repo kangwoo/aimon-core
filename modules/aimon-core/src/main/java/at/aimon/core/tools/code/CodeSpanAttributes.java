@@ -14,7 +14,7 @@ import at.aimon.core.tracing.Spans;
 import at.aimon.core.tracing.Tracer;
 
 /**
- * The trace of programmatic tool calling ({@code docs/design/tool/programmatic-tool-calling.md} §12.2): the attribute
+ * The trace of programmatic tool calling ({@code docs/design/tool/programmatic-tool-calling.md} §11.4): the attribute
  * names, the iteration's {@code ptc.unavailable_reason}, and the {@code TOOL} span of each call a program makes.
  *
  * <p>

@@ -146,7 +146,8 @@ class DefaultSubagentExecutorTracingTest {
         assertThat(probe.received).hasSize(1);
         final SpanContext parentSeenByTool = SpanContext.readFrom(probe.received.get(0)).orElseThrow();
         assertThat(parentSeenByTool.getSpanId()).isEqualTo(toolSpan.getSpanId());
-        // The fork's tracer and the call's own span ride beside it, for a tool that makes calls of its own (§12.2).
+        // The fork's tracer and the call's own span ride beside it, for a tool that makes calls of its own (tracing
+        // design §4.3).
         assertThat(probe.contexts.get(0).get(ToolContextKeys.TRACER)).isPresent();
         assertThat(probe.contexts.get(0).get(ToolContextKeys.TRACE_PAYLOAD_POLICY)).isPresent();
         assertThat(probe.contexts.get(0).get(ToolContextKeys.TOOL_SPAN)).isPresent();

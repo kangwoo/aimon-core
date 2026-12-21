@@ -37,7 +37,7 @@ import at.aimon.programmatic.testkit.ScriptedToolCallBridge;
 /**
  * Q-C4: whatever ends a run — the wall clock, a cancellation, a bridge limit, the runtime's own output limit, or the
  * program simply finishing — no process of the run outlives it: not the runtime, not a child the program started, not
- * the runtime's watchdog or anchor (shell doc §6, §8). The shell here kills the way aimon-sandbox's provider does, by
+ * the runtime's watchdog or anchor (shell doc §7, §8). The shell here kills the way aimon-sandbox's provider does, by
  * process group only ({@link ProcessGroupKillShell}); on the old runtime, which left that group, every case but the
  * output limit leaves the program running.
  */
@@ -187,7 +187,7 @@ class ShellEngineProcessCleanupTest {
         snapshot();
         final CodeExecutionOutcome outcome = running.get(30, TimeUnit.SECONDS);
         assertThat(outcome.getStatus()).isEqualTo(CodeExecutionStatus.LIMIT_EXCEEDED);
-        // DONE arrived and the wrapper finished: the shell never had to kill the group (§6 intent).
+        // DONE arrived and the wrapper finished: the shell never had to kill the group (§7 intent).
         assertNotKilled();
         assertAllDead();
     }

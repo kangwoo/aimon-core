@@ -516,7 +516,7 @@ public final class AimonStackBuilder {
         // Programmatic tool calling: the engines on the class path (aimon-graaljs registers the JavaScript one with
         // ServiceLoader), application-scoped and closed with the script engines, after every runtime.
         // Off, the provider still runs with no engine: it registers nothing but warns for an agent that sets
-        // programmatic-tools, so a misconfiguration is not silent (§12.2).
+        // programmatic-tools, so a misconfiguration is not silent (PTC design §11.5).
         // The stack is the one owner of the ExecuteCode provider in every assembly: engines the caller built
         // (ToolSpec.codeExecutionEngines — the CLI's shared-holder engine) are used as given and stay the caller's;
         // otherwise, when enabled, the engines on the class path are created and owned here.

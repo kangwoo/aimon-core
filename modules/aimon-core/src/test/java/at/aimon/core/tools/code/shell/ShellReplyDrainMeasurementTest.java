@@ -45,7 +45,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 /**
- * Measures the reply drain ({@link ShellProgramRun#REPLY_DRAIN}, backlog TC-20; ptc-leftovers-core §1.12): how long
+ * Measures the reply drain ({@link ShellProgramRun#REPLY_DRAIN}, backlog TC-20; shell doc §8): how long
  * {@code ShellProgramRun.close()} waits for reply writes in flight when a program ends while its replies are being
  * written, and how long one {@code writeNew} takes — locally, and with latency added to model a remote sandbox.
  *

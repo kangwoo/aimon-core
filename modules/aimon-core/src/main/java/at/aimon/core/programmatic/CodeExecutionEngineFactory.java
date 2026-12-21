@@ -1,8 +1,8 @@
 package at.aimon.core.programmatic;
 
 /**
- * The {@code ServiceLoader} entry of an engine module ({@code docs/design/tool/programmatic-tool-calling.md} §5.2,
- * §9): assembly that does not name the module — {@code aimon-bootstrap}, the Spring Boot starter — finds its engines by
+ * The {@code ServiceLoader} entry of an engine module ({@code docs/design/tool/programmatic-tool-calling.md} §8.3):
+ * assembly that does not name the module — {@code aimon-bootstrap}, the Spring Boot starter — finds its engines by
  * listing this service, so it depends on this package alone.
  *
  * <p>

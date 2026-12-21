@@ -7,7 +7,7 @@ package at.aimon.core.hook.event;
  * <p>
  * A hook that does not implement this is taken to apply to every tool. The answer must be conservative: {@code true}
  * whenever some call of the tool could make the hook fire. The shell engine of {@code ExecuteCode} asks it at offer
- * time ({@code docs/design/tool/programmatic-tool-calling-shell.md} §4): code it runs does what {@code Bash} does
+ * time ({@code docs/design/tool/programmatic-tool-calling-shell.md} §3): code it runs does what {@code Bash} does
  * without passing through {@code Bash}'s hooks, so it is offered only when no hook narrows {@code Bash}.
  */
 public interface ToolScopedHook {

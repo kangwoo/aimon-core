@@ -36,8 +36,9 @@ import at.aimon.graaljs.code.GraalJsCodeExecutionEngine;
  * The real-model E2E's fixture, proven offline in plain {@code test}: no key, no cost, not gated. The same
  * {@link ExecuteCodeLiveFixtures} the live classes use, with a scripted model in place of the real one. It proves,
  * before any billed run, that each variant offers {@code ExecuteCode} with both host tools callable and neither offered
- * directly, that a scripted program passes the B.3.3 assertions, and — for the shell variant — that the stray-process
- * mechanism records a run directory while the runtime is alive and finds nothing left after the stack closes.
+ * directly, that a scripted program passes the assertions of programmatic-tool-calling design §17.2, and — for the
+ * shell variant — that the stray-process mechanism records a run directory while the runtime is alive and finds nothing
+ * left after the stack closes.
  */
 @DisplayName("ExecuteCode live E2E fixture (offline, scripted model)")
 class ExecuteCodeLiveFixtureTest {

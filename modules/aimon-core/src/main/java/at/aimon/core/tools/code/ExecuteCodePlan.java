@@ -25,7 +25,7 @@ import at.aimon.core.programmatic.OfferFacts;
 
 /**
  * What {@code ExecuteCode} can do in one offer context: the engine it would run code in and the tools that code could
- * call, or why it cannot be offered ({@code docs/design/tool/programmatic-tool-calling.md} §6.2, §7.3).
+ * call, or why it cannot be offered ({@code docs/design/tool/programmatic-tool-calling.md} §5.2, §6.4).
  *
  * <p>
  * {@code describe} computes it to grade and describe the tool, and {@code execute} computes it again from the same
@@ -88,7 +88,7 @@ final class ExecuteCodePlan {
                     .map(reason -> new ExecuteCodePlan(null, List.of(), Set.of(), reason, null, true)).orElse(computed);
         }
         // An agent that opens tools to code and does not get ExecuteCode is told why: in the log once per agent and
-        // reason, and on every iteration's span through the descriptor (§12.2, §16).
+        // reason, and on every iteration's span through the descriptor (§11.4, §11.5).
         final String agent = offer.getAgentName().orElse("?");
         if (warned.first(agent + '\0' + computed.unavailableReason)) {
             log.warn("Agent '{}' sets programmatic-tools, but ExecuteCode is not offered: {}", agent,
@@ -150,7 +150,7 @@ final class ExecuteCodePlan {
                     && descriptor.getEffectiveDestructiveBehavior() == DestructiveBehavior.DESTRUCTIVE) {
                 warnOnce(warned, offer, descriptor.getName(), "it is MUTATING and DESTRUCTIVE (code-path rule 1)");
             } else if (scope != null && !scope.admits(descriptor.getDataReach())) {
-                // Step 5 (§7.3, shell doc §12.2): a co-resident process could call it while the script runs.
+                // Step 5 (§6.4, shell doc §13.2): a co-resident process could call it while the script runs.
                 warnOnce(warned, offer, descriptor.getName(), "its data reach " + descriptor.getDataReach()
                         + " is outside shell-engine-tool-scope " + scope.wireName());
             } else {
@@ -179,7 +179,7 @@ final class ExecuteCodePlan {
 
     /**
      * The application's scope narrowed by the agent's: an agent can only narrow it, and a wider agent value is ignored
-     * with a warning once per agent (shell doc §12.2).
+     * with a warning once per agent (shell doc §13.2).
      */
     private static ShellEngineToolScope effectiveScope(ToolOfferContext offer, ProgrammaticToolSettings settings,
             ShellEngineToolScope applicationScope, WarnOnce warned) {

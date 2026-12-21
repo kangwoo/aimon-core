@@ -73,6 +73,7 @@
 | 서브에이전트 · 스킬 포크, 워크플로 단계 | **언제나 비어 있다.** 포크의 `executionAttributes` 는 부모의 `environment.*` 를 여전히 싣고 포크의 `ToolContext` 로 가지만 배치에는 쓰이지 않는다 |
 | 워크플로 러너의 부모 없는 격리 단계 | 비어 있다. 부모 환경을 넘기면 속성은 군더더기이고 속성으로 새로 해석하면 부모와 다른 답이 나올 수 있어, [EE-30](../../backlog/execution-environment-open-items.md)을 고칠 때 함께 정한다 |
 | CLI 의 작업 디렉터리 조회(`AgentSetupFactory.workingDirectoryOf`) | 비어 있다. 어떤 실행에도 속하지 않는다 |
+| `ExecuteCode` 의 중첩 호출 | 요청을 만들지 않는다. `ExecuteCode` 를 부른 실행의 환경에서 돈다 — 중첩 호출은 부모의 도구 문맥을 물려받고, 포크를 띄우는 도구는 코드에서 부를 수 없다([PTC](programmatic-tool-calling.md) 결정 15) |
 
 메인 턴의 요청에는 실행 id 가 없다. 제공자가 이 값을 같은 턴의 다른 관측과 맞출 키는 세션뿐이고, 무엇을 실을지는
 [EE-105](../../backlog/execution-environment-open-items.md)로 열려 있다.
@@ -87,8 +88,7 @@ public interface RoutineExecutionAttributes {
 }
 ```
 
-루틴의 속성은 영속 필드가 아니라 호스트 해석기가 준다. 루틴은 모델이 `ScheduleTaskTool` 로 만들므로 `ScheduledTask` 필드는 모델이
-쓸 수 있는 필드가 되거나 한 턴의 배치를 모든 발화에 얼린다. 해석기는 발화 노드의 실행 스레드에서 실행당 한 번 불리므로 빨라야
+루틴의 속성은 영속 필드가 아니라 호스트 해석기가 준다(이유는 §2). 해석기는 발화 노드의 실행 스레드에서 실행당 한 번 불리므로 빨라야
 한다.
 
 - **호출 위치.** `RoutineExecutor` 가 실행 id 를 발급한 뒤, 첫 단계 전에 부른다. 런타임이 없거나 제공자가 없어도 한 번은 불린다
@@ -107,7 +107,7 @@ public interface RoutineExecutionAttributes {
 
 ## 7. 신뢰 경계
 
-실행 속성은 호스트가 채운다. 도구 입력이 복사되는 길은 없다. `TaskTool` 과 `WorkflowTool` 은 부모의 맵을 그대로 옮긴다.
+실행 속성은 호스트가 채운다. 도구 입력이 복사되는 길은 없다. `ExecuteCode` 의 코드가 부른 도구도 같다. `TaskTool` 과 `WorkflowTool` 은 부모의 맵을 그대로 옮긴다.
 
 1. `environment.*` 는 배치 입력이다. 호스트는 모델 출력(도구 인자, 모델이 쓴 루틴 매개변수, 워크플로 스크립트 값)으로 채우지 않는다
 2. 포크 경로는 이것을 읽지 않는다. 모델이 띄운 포크도 이것으로 배치를 고르지 못하고 부모가 받은 것을 넓히지 못한다

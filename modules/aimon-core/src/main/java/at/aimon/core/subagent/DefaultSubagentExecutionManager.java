@@ -1291,8 +1291,8 @@ public final class DefaultSubagentExecutionManager implements SubagentExecutionM
     }
 
     /**
-     * Narrows the subagent's programmatic tool calling settings by its caller's ({@code programmatic-tool-calling.md}
-     * §21, B-DV1): a fork offers {@code ExecuteCode} only when its own definition opts in and its caller allows it. A
+     * Narrows the subagent's programmatic tool calling settings by its caller's ({@code tool-call-dispatcher.md}
+     * §5.2): a fork offers {@code ExecuteCode} only when its own definition opts in and its caller allows it. A
      * definition that opts in and is left with nothing is a misconfiguration an operator should be able to find, so it
      * is warned about once per subagent.
      *

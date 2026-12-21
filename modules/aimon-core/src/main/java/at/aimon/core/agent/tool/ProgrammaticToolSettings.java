@@ -10,11 +10,11 @@ import java.util.Set;
 
 /**
  * What an agent opens to model-written code: the tools {@code ExecuteCode} may call, the ones it offers only through
- * code, and the engine it runs that code in ({@code docs/design/tool/programmatic-tool-calling.md} §7.2).
+ * code, and the engine it runs that code in ({@code docs/design/tool/programmatic-tool-calling.md} §6.2).
  *
  * <p>
  * The frontmatter keys are {@code programmatic-tools}, {@code programmatic-only}, {@code programmatic-engine} and
- * {@code shell-engine-tool-scope} (which can only narrow the application's value, shell doc §12.2).
+ * {@code shell-engine-tool-scope} (which can only narrow the application's value, shell doc §13.2).
  * Without {@code programmatic-tools} there is no programmatic tool calling at all ({@link #none()}):
  * {@code ExecuteCode}
  * is not offered.
@@ -110,7 +110,7 @@ public final class ProgrammaticToolSettings {
 
     /**
      * Returns the agent's {@code shell-engine-tool-scope}: how far the shell engine's callable tools may reach for this
-     * agent. It can only narrow the application's value (shell doc §12.2); a wider value is ignored with a warning.
+     * agent. It can only narrow the application's value (shell doc §13.2); a wider value is ignored with a warning.
      *
      * @return the agent's scope, empty when the agent leaves it to the application
      */
@@ -120,7 +120,7 @@ public final class ProgrammaticToolSettings {
 
     /**
      * Returns these settings bounded by {@code ceiling}, the effective settings of the caller a fork or slash skill
-     * runs under ({@code programmatic-tool-calling.md} §21, B-DV1): a definition opts in, and its caller can only
+     * runs under ({@code programmatic-tool-calling.md} §6.3): a definition opts in, and its caller can only
      * narrow that.
      *
      * <ul>

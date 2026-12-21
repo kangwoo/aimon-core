@@ -19,7 +19,7 @@ import at.aimon.core.tracing.Tracer;
 
 /**
  * The span half of a {@code TOOL} span, shared by the loops ({@code ToolCallTracing}) and by a tool that makes calls of
- * its own ({@code ExecuteCode}'s bridge, {@code docs/design/tool/programmatic-tool-calling.md} §12.2).
+ * its own ({@code ExecuteCode}'s bridge, {@code docs/design/observability/tracing.md} §8).
  *
  * <p>
  * It lives here, beside {@link ToolContextKeys}, rather than in {@code at.aimon.core.tracing}: it reads the tool

@@ -1,6 +1,6 @@
 # 도구 부작용 축 (Tool Side-Effect Axes)
 
-> **Status**: IMPLEMENTED — `aimon-core` 의 `at.aimon.core.agent.tool` (`SideEffectLevel`, `DestructiveBehavior`, `IdempotencyBehavior`, `Tool`), `at.aimon.core.toolinvocation.approval` (`SideEffectApprovalGate`), `at.aimon.core.scheduling.RoutineExecutor`. 승인 게이트는 opt-in 이고 프로덕션 배선 전의 인트리 도구 감사는 [TC-7](../../backlog/tool-contract-open-items.md) 이다.
+> **Status**: IMPLEMENTED — `aimon-core` 의 `at.aimon.core.agent.tool` (`SideEffectLevel`, `DestructiveBehavior`, `IdempotencyBehavior`, `Tool`), `at.aimon.core.toolinvocation.approval` (`SideEffectApprovalGate`), `at.aimon.core.scheduling.RoutineExecutor`. 승인 관문은 opt-in 이고 프로덕션 배선 전의 인트리 도구 감사는 [TC-7](../../backlog/tool-contract-open-items.md) 이다.
 
 ---
 
@@ -8,7 +8,7 @@
 
 도구가 선언하는 부작용은 한 사다리로 표현할 수 없다. "쓰는가" 는 크기이고 "재실행해도 안전한가" 는 다른 축의 값이다.
 
-멱등성은 안전성이 아니라 수렴성이다. `rm -rf` 는 멱등이다. 그래서 승인 게이트의 면제선(`exemptAtOrBelow`)을 멱등 눈금에 두면 가장 물어봐야 할 부류가 면제된다. 파괴성도 같다. 삭제 도구는 로그를 덧붙이는 도구보다 "더 많이 쓰는" 것이 아니라 다르게 쓴다.
+멱등성은 안전성이 아니라 수렴성이다. `rm -rf` 는 멱등이다. 그래서 승인 관문의 면제선(`exemptAtOrBelow`)을 멱등 눈금에 두면 가장 물어봐야 할 부류가 면제된다. 파괴성도 같다. 삭제 도구는 로그를 덧붙이는 도구보다 "더 많이 쓰는" 것이 아니라 다르게 쓴다.
 
 이름이 이 구분을 드러낸다. **`*Level` 은 순서 있는 형질, `*Behavior` 는 순서 없는 형질이다.** 순서가 있는 것은 "쓰는가" 하나뿐이다.
 
@@ -51,7 +51,7 @@ public enum IdempotencyBehavior { NON_IDEMPOTENT, IDEMPOTENT }     // 기본 NON
 | `idempotentHint` | `IdempotencyBehavior` | 형질 | `false` ↔ `NON_IDEMPOTENT` |
 | `openWorldHint` | `DataReach` | 사다리 (`ENVIRONMENT` < `HOST` < `EXTERNAL`) | `true` ↔ `EXTERNAL` |
 
-기본값이 양쪽에서 일치하므로 어댑터의 "어노테이션 없음" 경로에 특수 처리가 없다. `DataReach` 는 이 문서의 세 축과 달리 실링·승인이 읽지 않는다. 읽는 것은 [프로그래매틱 도구 호출](programmatic-tool-calling.md) 이고, 정의는 그 문서 §7.1 이다. `openWorldHint` 를 `DataReach` 로 옮기는 규칙(`TRUST` 이고 `false` 일 때만 `HOST`, MCP 도구는 `ENVIRONMENT` 가 될 수 없다)은 [MCP 도구 통합](../integration/mcp-tool.md) D13 이 정한다.
+기본값이 양쪽에서 일치하므로 어댑터의 "어노테이션 없음" 경로에 특수 처리가 없다. `DataReach` 는 이 문서의 세 축과 달리 실링·승인이 읽지 않는다. 읽는 것은 [프로그래매틱 도구 호출](programmatic-tool-calling.md) 이고, 정의는 그 문서의 "호출 가능 집합" 절에 있다. `openWorldHint` 를 `DataReach` 로 옮기는 규칙(`TRUST` 이고 `false` 일 때만 `HOST`, MCP 도구는 `ENVIRONMENT` 가 될 수 없다)은 [MCP 도구 통합](../integration/mcp-tool.md) D13 이 정한다.
 
 `DestructiveBehavior` 의 경계는 MCP 와 같은 시험이다. `NON_DESTRUCTIVE` 는 추가만 하는 도구다. 만들고 덧붙이되 있던 상태를 덮어쓰거나 지우거나 무효로 만들지 않는다.
 
@@ -83,10 +83,18 @@ return sideEffectLevel == SideEffectLevel.MUTATING ? destructiveBehavior : Destr
 
 실링은 `permits()` 하나만 쓴다.
 
-파괴성을 읽는 것은 게이트 하나다. **`DESTRUCTIVE` 면 면제선과 무관하게 묻는다.** 게이트가 묻지 않는 경우는 둘뿐이다 — 서술자가
-`approvalDelegated` 이면 그 도구 대신 그 도구가 디스패치하는 호출을 하나씩 판정하고, 호출이 코드 경로(`ToolCallPath.CODE`)로 왔으면 기억된
-답만 보고 답이 없으면 거절한다. 답은 도구 이름이 아니라 서술자의 `approvalKey` 로 기억한다(기본값은 도구 이름). 정본은
-[프로그래매틱 도구 호출](programmatic-tool-calling.md) 결정 10–12 다. 면제선의 어떤 값으로도 이 질문을 끌 수 없다. 면제선은 `SideEffectLevel` 이 순서 있는 축이라서 순서가 있고, 파괴성은 그 축 위에 없다. 아무 프롬프트도 원하지 않는 운영자는 게이트를 구성하지 않는다. 그쪽이 명시적 선택이기 때문이다.
+파괴성을 읽는 것은 승인 관문 하나다. 관문은 호출 경로와 그 제안의 서술자를 받아 판정한다. **`DESTRUCTIVE` 면 면제선과 무관하게
+묻는다.** `DESTRUCTIVE` 인데도 묻지 않는 경우는 넷이다.
+
+- 서술자가 `approvalDelegated` 이면 그 도구 대신 그 도구가 디스패치하는 호출을 하나씩 판정한다.
+- 같은 범위에 기억된 답이 있으면 경로와 무관하게 그 답을 쓴다.
+- 호출이 코드 경로(`ToolCallPath.CODE`)로 왔으면 기억된 답이 없을 때 거절한다.
+- 실행이 이미 취소됐으면 묻지 않고 거절한다.
+
+답은 도구 이름이 아니라 서술자의 `approvalKey` 로 기억한다(기본값은 도구 이름). 위임하는 이유, 키를 고르는 이유, 코드 경로에서 묻지
+않는 이유는 [프로그래매틱 도구 호출](programmatic-tool-calling.md) 결정 10–12 가 정본이다. 면제선의 어떤 값으로도 이 질문을 끌 수 없다.
+면제선은 `SideEffectLevel` 이 순서 있는 축이라서 순서가 있고, 파괴성은 그 축 위에 없다. 아무 프롬프트도 원하지 않는 운영자는 관문을
+구성하지 않는다. 그쪽이 명시적 선택이기 때문이다.
 
 읽기 전용인데 `READ_ONLY` 를 선언하지 않은 도구는 `READ_ONLY` 실링에서 숨겨지고 재시도되지 않는다. 확인된 사례는 [TC-8](../../backlog/tool-contract-open-items.md) 이다.
 
@@ -104,21 +112,22 @@ MCP 어노테이션은 서버의 주장이고, 호스트가 서버 단위로 판
 
 ---
 
-## 5. 승인 게이트의 배선 조건
+## 5. 승인 관문의 배선 조건
 
 `SideEffectApprovalGate` 는 opt-in 이다(`OrcaAgentExecutorFactory.withApprovalGate`, `DefaultSubagentExecutor.withApprovalGate`).
+인트리 도구의 파괴성·멱등성 감사가 끝나기 전에는 관문을 프로덕션 경로에 배선하지 않는다. `DestructiveBehavior` 의 기본값이
+`DESTRUCTIVE` 라서, 감사하지 않은 쓰는 도구는 면제선을 `MUTATING` 으로 올려도 면제되지 않고 무인 경로에서 모두 거부되기 때문이다.
+어느 도구를 감사했는지와 관문을 생성하는 곳은 [TC-7](../../backlog/tool-contract-open-items.md) 이 갖는다.
 
-프로덕션 경로에는 승인 게이트를 생성하는 곳이 없고, `NON_DESTRUCTIVE` 나 `IDEMPOTENT` 를 선언한 인트리 도구도 없다. 이 두 사실이 바뀌기 전에 게이트를 배선하면 쓰는 도구 전부가 무인 경로에서 실패한다. `DestructiveBehavior` 의 기본값이 `DESTRUCTIVE` 이므로 면제선을 `MUTATING` 으로 올려도 면제되는 것이 없다. 사실의 최신 상태와 감사 작업은 [TC-7](../../backlog/tool-contract-open-items.md) 이 갖는다.
-
-**무인 실행에서 파괴적 도구가 거부되는 것은 버그가 아니다.** 세션이 전혀 없는 실행(스케줄 루틴, rewake 리플레이)에는 답을 기억할 범위도 물을 사람도 없다. 호출마다 묻게 되고, 기본 핸들러(`AskPromptHandler`)에서는 거부로 떨어진다. 포크는 호출한 세션의 범위(`INVOKING_SESSION_ID`)를 쓴다.
+**무인 실행에서 파괴적 도구가 거부되는 것은 버그가 아니다.** 세션이 전혀 없는 실행(rewake 리플레이, 스케줄 루틴의 단계가 띄운 포크)에는 답을 기억할 범위도 물을 사람도 없다. 호출마다 묻게 되고, 기본 핸들러(`AskPromptHandler`)에서는 거부로 떨어진다. 세션 안의 포크는 호출한 세션의 범위(`INVOKING_SESSION_ID`)를 쓴다. 루틴의 단계 자체는 관문 밖에서 돈다([도구 계약](tool-contract.md) §5).
 
 무인으로 쓰기 도구를 돌리는 배포의 길은 다음과 같다.
 
-- 게이트를 구성하지 않는다. 실링은 그대로 적용된다.
+- 관문을 구성하지 않는다. 실링은 그대로 적용된다.
 - 사람 없이 답할 수 있는 승인 핸들러를 붙인다(사전 승인 목록, 비대화형 정책 핸들러).
 - 도구를 비파괴적으로 다시 설계한다.
 
-묻지 않고 허용하는 설정은 두지 않는다. 게이트의 요점이 사람이 승인했다는 사실이기 때문이다.
+묻지 않고 허용하는 설정은 두지 않는다. 관문의 요점이 사람이 승인했다는 사실이기 때문이다.
 
 ---
 
@@ -132,7 +141,7 @@ MCP 어노테이션은 서버의 주장이고, 호스트가 서버 단위로 판
 | 축 간 불변식은 소비 규칙으로 지킨다 | 축 간 불변식은 소비 규칙(형질은 `MUTATING` 일 때만 읽는다)으로 충분하다. 격자 비교로 `permits()` 를 잃을 이유가 없다. 소비 규칙으로 표현되지 않는 불변식이 생기면 다시 본다 | 합성 값 객체 `ToolEffect`. 실링 비교가 격자가 되어 소비자가 다차원 비교를 직접 쓰고, `InterruptBehavior`·`ConcurrencyBehavior` 와 모양이 갈라진다 |
 | 파괴성은 도구 단위다. 입력을 보지 않는다 | 입력별 판단 계층은 이미 있다. `BashTool` 의 `command` 를 `Bash(git:*)` 에 대조하는 [권한 판정](tool-contract.md) 이다. 레벨은 도구가 무엇을 하는지를 말하지 지금 여기서 얼마나 위험한지를 말하지 않는다. 플래그에 따라 가끔만 덮어쓰는 도구는 `DESTRUCTIVE` 다 | 호출 인자로 파괴성 판정 |
 | 파괴성을 동시성에서 유도하지 않는다 | 둘은 상관이 있을 뿐 유도되지 않는다. 레이트 리밋 때문에 `SEQUENTIAL` 인 읽기 전용 도구와, 호출마다 다른 대상에 써서 `CONCURRENT_SAFE` 인 쓰기 도구가 반례다 | `ConcurrencyBehavior` 에서 유도 |
-| `DestructiveBehavior` 는 2값이다 | 3값이면 소비자마다 셋째 분기가 생기고 게이트가 그 값에서 묻는가의 답이 자명하지 않다. 복구 가능성은 대개 도구가 아니라 환경의 성질이다. 파일 삭제는 휴지통 있는 파일 시스템에서는 복구되고 GridFS 에서는 아니다. MCP 입력은 불리언이라 어느 쪽이든 무손실이다. 복구 메커니즘을 스스로 구현한 도구가 생길 때가 셋째 값의 자리다 | 3번째 값 `RECOVERABLE` |
+| `DestructiveBehavior` 는 2값이다 | 3값이면 소비자마다 셋째 분기가 생기고 관문이 그 값에서 묻는가의 답이 자명하지 않다. 복구 가능성은 대개 도구가 아니라 환경의 성질이다. 파일 삭제는 휴지통 있는 파일 시스템에서는 복구되고 GridFS 에서는 아니다. MCP 입력은 불리언이라 어느 쪽이든 무손실이다. 복구 메커니즘을 스스로 구현한 도구가 생길 때가 셋째 값의 자리다 | 3번째 값 `RECOVERABLE` |
 
 ---
 
@@ -145,7 +154,7 @@ MCP 어노테이션은 서버의 주장이고, 호스트가 서버 단위로 판
 - **쓰는 도구를 `READ_ONLY` 로 선언하지 말 것.** 적게 선언하는 쪽은 가용성만 잃지만, 많이 약속하는 쪽은 아무것도 바꾸지 않겠다는 약속을 깬다.
 - **`IDEMPOTENT` 를 안전하다는 뜻으로 쓰지 말 것.** 재생해도 수렴한다는 뜻이다.
 - **일부 입력에서만 그런 도구를 `NON_DESTRUCTIVE` 나 `IDEMPOTENT` 로 선언하지 말 것.** 축은 도구에 대한 것이다.
-- **인트리 도구 감사 전에 승인 게이트를 프로덕션 경로에 배선하지 말 것.** [§5](#5-승인-게이트의-배선-조건) 이다.
+- **인트리 도구 감사 전에 승인 관문을 프로덕션 경로에 배선하지 말 것.** [§5](#5-승인-관문의-배선-조건) 이다.
 - **무인 경로를 위해 묻지 않고 허용하는 설정을 넣지 말 것.**
 
 ---
@@ -160,10 +169,12 @@ MCP 어노테이션은 서버의 주장이고, 호스트가 서버 단위로 판
 | 파괴성 형질 | `agent/tool/DestructiveBehavior.java` |
 | 멱등성 형질과 그 소비자 | `agent/tool/IdempotencyBehavior.java`, `scheduling/RoutineExecutor.java` (`retryRefusal`) |
 | 도구의 선언 지점 | `agent/tool/Tool.java` |
+| 서술자와 제안 문맥 | `agent/tool/ToolDescriptor.java`, `agent/tool/ToolOfferContext.java` |
+| 서술자를 재정의하는 도구의 예 | `tools/code/ExecuteCodeTool.java` (`describe`) |
 | 실링 — 실행 거부 | `agent/tool/DefaultToolExecutionManager.java` |
 | 실링 — 정의 필터 | `agent/impl/orca/OrcaAgentExecutor.java`, `subagent/execution/DefaultSubagentExecutor.java`, `skill/execution/llm/LlmSkillExecutor.java` |
-| 승인 게이트 | `toolinvocation/approval/SideEffectApprovalGate.java` |
-| 게이트 opt-in | `agent/impl/orca/OrcaAgentExecutorFactory.java` |
+| 승인 관문 | `toolinvocation/approval/SideEffectApprovalGate.java` |
+| 관문 opt-in | `agent/impl/orca/OrcaAgentExecutorFactory.java`, `subagent/execution/DefaultSubagentExecutor.java` |
 
 ---
 
@@ -172,7 +183,7 @@ MCP 어노테이션은 서버의 주장이고, 호스트가 서버 단위로 판
 - [도구 개발 가이드](../../features/tool/tool-development-guide.md) — 도구 작성자가 읽는 문서
 - [MCP 도구 통합](../integration/mcp-tool.md) — 어노테이션의 신뢰 경계
 - [병렬 실행](parallel-execution.md) — 같은 `*Behavior` 규약을 따르는 다른 축
-- [도구 계약](tool-contract.md) — 호출 경로에서 실링과 게이트의 자리, 입력별 권한 판정
+- [도구 계약](tool-contract.md) — 호출 경로에서 실링과 승인 관문의 자리, 입력별 권한 판정
 - [스케줄 실행 설계](../scheduling/llm-scheduling-agent.md) — routine 재시도
 - [Orca 실행기](../agent-execution/orca-executor.md) — 실링이 정의 필터로 걸리는 자리
 - [남은 작업 등록부](../../backlog/tool-contract-open-items.md)

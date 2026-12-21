@@ -2,7 +2,7 @@ package at.aimon.core.environment;
 
 /**
  * Where an execution environment runs the model's commands relative to the host
- * ({@code docs/design/tool/programmatic-tool-calling.md} §6.2): on the host itself, or inside a sandbox.
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §5.2): on the host itself, or inside a sandbox.
  */
 public enum EnvironmentIsolation {
 

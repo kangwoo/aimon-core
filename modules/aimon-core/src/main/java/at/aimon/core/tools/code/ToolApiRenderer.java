@@ -13,7 +13,7 @@ import at.aimon.core.programmatic.CodeExecutionEngine;
 
 /**
  * Renders the function declarations of the callable set into {@code ExecuteCode}'s description
- * ({@code docs/design/tool/programmatic-tool-calling.md} §6.3), from each tool's input schema and description.
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §5.3), from each tool's input schema and description.
  *
  * <p>
  * Deterministic: tools are sorted by name and properties keep the schema's order, so the description — and the prompt

@@ -870,9 +870,9 @@ public class AgentSetupFactory {
             // branch from the execution environment (ExecutionEnvironment.isolate).
             builder.addProvider(new GraalJsWorkflowToolProvider(graalJsEngines));
         }
-        // ExecuteCode (programmatic-tool-calling design §9). Engines passed here suppress the stack's class-path
+        // ExecuteCode (programmatic-tool-calling design §8.3). Engines passed here suppress the stack's class-path
         // discovery, so the CLI lists each one it wants. The stack registers ExecuteCode over them — the one owner of
-        // that provider; with no engine the stack's provider warns for an agent that sets programmatic-tools (§12.2).
+        // that provider; with no engine the stack's provider warns for an agent that sets programmatic-tools (§11.5).
         final List<CodeExecutionEngine> codeEngines = new ArrayList<>();
         if (graalJsEngines != null && isProgrammaticJsEnabled(config)) {
             // The JavaScript engine runs over the same shared holder; the holder's owner (the stack, SCRIPT_ENGINES)
@@ -883,7 +883,8 @@ public class AgentSetupFactory {
             // The Python shell engine runs only in a sandboxed environment (programmatic-tool-calling-shell design
             // decision 1), and the CLI's environment is always the local host, so here it is inert: an agent that asks
             // for programmatic-engine: python is told why it cannot run rather than that no engine is assembled, and a
-            // future sandboxed CLI environment needs no assembly change. Opt-in, like enableJs (B-DV2).
+            // future sandboxed CLI environment needs no assembly change. Opt-in, like enableJs
+            // (programmatic-tool-calling design §15).
             codeEngines.add(shellEngine);
         }
         if (!codeEngines.isEmpty()) {

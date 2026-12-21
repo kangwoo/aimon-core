@@ -13,7 +13,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * The authenticated line protocol between the shell engine and its Python runtime, host side
- * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §7).
+ * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §6).
  *
  * <p>
  * A request line is {@code <TYPE> <seq> <payload> <hex(HMAC-SHA256(K, "<TYPE> <seq> <payload>"))>}; a reply file is

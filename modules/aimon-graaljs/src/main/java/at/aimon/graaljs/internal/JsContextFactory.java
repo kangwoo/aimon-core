@@ -22,7 +22,7 @@ import at.aimon.graaljs.JsSandboxConfig;
  * The built-in {@code print} and {@code console} are switched off ({@code js.print=false}, {@code js.console=false})
  * and the context's {@code out}/{@code err} go to a discarding sink: left on, both write to the engine's default
  * output — the JVM's {@code System.out} — which in a CLI is the user's terminal. A caller that wants a console installs
- * its own, writing to buffers it owns ({@code docs/design/tool/programmatic-tool-calling.md} §10.1).
+ * its own, writing to buffers it owns ({@code docs/design/tool/programmatic-tool-calling.md} §9.1).
  *
  * <p>
  * The two behaviour-changing non-defaults are {@code allowHostAccess(HostAccess.NONE)} (the {@code allowAllAccess}

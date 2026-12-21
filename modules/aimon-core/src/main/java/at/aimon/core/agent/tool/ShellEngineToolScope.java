@@ -5,12 +5,12 @@ import java.util.Objects;
 
 /**
  * How far the tools the shell engine opens to code may reach — {@code shell-engine-tool-scope}
- * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §12.2, decision 5).
+ * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §13.2, decision 5).
  *
  * <p>
  * Without a dedicated uid, a process co-resident in the sandbox can call the shell engine's callable tools while a
- * script runs and read their results (shell doc §12.1, R1·R2). The scope bounds that set by {@link DataReach}: it is
- * the last step of the callable set (§7.3 step 5) and applies to an engine that is
+ * script runs and read their results (shell doc §13.1, R1·R2). The scope bounds that set by {@link DataReach}: it is
+ * the last step of the callable set (PTC design §6.4 step 5) and applies to an engine that is
  * {@linkplain at.aimon.core.programmatic.CodeExecutionEngine#isToolScopeBound() bound by it} only.
  *
  * <p>

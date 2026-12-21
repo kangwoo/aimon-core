@@ -2699,7 +2699,7 @@ public class AimonProperties implements InitializingBean {
 
     /**
      * Programmatic tool calling ({@code aimon.programmatic.*}; {@code docs/design/tool/programmatic-tool-calling.md}
-     * §16): whether the stack assembles the code execution engines on the class path and registers {@code ExecuteCode},
+     * §15): whether the stack assembles the code execution engines on the class path and registers {@code ExecuteCode},
      * and the limits every program is held to. What an agent opens to code is its own definition
      * ({@code programmatic-tools}).
      */
@@ -2715,7 +2715,7 @@ public class AimonProperties implements InitializingBean {
         /**
          * How far the tools an agent opens to the shell engine (Python in a sandbox) may reach: {@code environment}
          * (default), {@code host} or {@code unrestricted} ({@code docs/design/tool/programmatic-tool-calling-shell.md}
-         * §12.2). An agent's {@code shell-engine-tool-scope} can only narrow it; {@code unrestricted} is warned at
+         * §13.2). An agent's {@code shell-engine-tool-scope} can only narrow it; {@code unrestricted} is warned at
          * startup.
          */
         private ShellEngineToolScope shellEngineToolScope = ShellEngineToolScope.ENVIRONMENT;

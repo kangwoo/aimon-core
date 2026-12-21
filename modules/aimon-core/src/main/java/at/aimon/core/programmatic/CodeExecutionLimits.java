@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /**
  * The limits one program run by {@code ExecuteCode} is held to ({@code docs/design/tool/programmatic-tool-calling.md}
- * §13.1). The size limits named in bytes are counted in characters by the GraalJS engine, whose guest and host
+ * §12.1). The size limits named in bytes are counted in characters by the GraalJS engine, whose guest and host
  * exchange strings; an engine that exchanges bytes (the shell engine's line protocol) counts bytes. An
  * application-level setting: {@code AimonStack} / starter {@code aimon.programmatic.limits.*}, CLI
  * {@code programmatic.limits.*}. Defaults are the design's provisional values.

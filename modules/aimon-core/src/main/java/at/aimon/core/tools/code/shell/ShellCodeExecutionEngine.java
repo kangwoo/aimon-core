@@ -87,13 +87,13 @@ public final class ShellCodeExecutionEngine implements CodeExecutionEngine {
     /** The environment variable naming the run directory. */
     static final String RUN_DIRECTORY_VARIABLE = "AIMON_RUN_DIR";
 
-    /** The command that starts the runtime (§5). */
+    /** The command that starts the runtime (§4). */
     static final String COMMAND = "python3 -I -u \"$" + RUN_DIRECTORY_VARIABLE + "/aimon_ptc.py\"";
 
-    /** The directory, under the environment's working directory, that holds the reply directories (§5). */
+    /** The directory, under the environment's working directory, that holds the reply directories (§4). */
     static final String PTC_DIRECTORY = ".aimon-ptc";
 
-    /** The most a reply payload may hold (§7): 1 MiB. */
+    /** The most a reply payload may hold (§6): 1 MiB. */
     static final int MAX_REPLY_BYTES = 1024 * 1024;
 
     private static final Logger log = LoggerFactory.getLogger(ShellCodeExecutionEngine.class);
@@ -136,7 +136,7 @@ public final class ShellCodeExecutionEngine implements CodeExecutionEngine {
             .approvalDelegated(false).approvalKey(BashTool.TOOL_NAME).build();
 
     private final byte[] runtime;
-    /** Probe answers by environment object identity, held weakly (§4). */
+    /** Probe answers by environment object identity, held weakly (§3). */
     private final Map<ExecutionEnvironment, EngineAvailability> probes = Collections
             .synchronizedMap(new WeakHashMap<>());
     private final ExecutorService executor;
@@ -210,7 +210,7 @@ public final class ShellCodeExecutionEngine implements CodeExecutionEngine {
 
     /**
      * Checks, once per environment object, that {@code python3} 3.8 or later runs and sees a file written through the
-     * runtime file system (§4). A definite answer is kept; a failure to ask (the shell or the file system failed) is
+     * runtime file system (§3). A definite answer is kept; a failure to ask (the shell or the file system failed) is
      * answered unavailable for this call only. Stale run directories are swept by each run's runtime, not here (§8).
      */
     @Override
@@ -498,7 +498,7 @@ public final class ShellCodeExecutionEngine implements CodeExecutionEngine {
 
     /**
      * The directories the runtime's files are under, as far as this engine knows them: the environment's working
-     * directory, which holds {@code .aimon-ptc/} (§5), and this JVM's temp root, under which {@code LocalShell} places
+     * directory, which holds {@code .aimon-ptc/} (§4), and this JVM's temp root, under which {@code LocalShell} places
      * the run directory with {@code aimon_ptc.py}. A remote shell's run directory is not known here; its paths are
      * left to {@link #ABSOLUTE_PATH}.
      */

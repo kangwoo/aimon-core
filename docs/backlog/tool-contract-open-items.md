@@ -1,4 +1,4 @@
-# 도구 계약 — 등록 항목 32건 (열림 18 · 닫힘 14)
+# 도구 계약 — 등록 항목 36건 (열림 22 · 닫힘 14)
 
 출처는 `docs/design/tool/` 의 도구 계약·부작용 축·병렬 실행·도구 검색·모니터 문서가 남긴 작업이다. 설계 문서는 현재 설계만
 적고, 남은 일은 여기에 둔다.
@@ -7,6 +7,12 @@
 [EE-55](execution-environment-open-items.md) 라서 여기 없다. 부분 병렬화와 virtual thread 는
 [병렬 실행](../design/tool/parallel-execution.md) 의 제외 결정이고, 심볼릭 링크와 TOCTOU 는
 [도구 계약](../design/tool/tool-contract.md) 의 경계 결정이므로 등록하지 않는다.
+
+2026-12-21 에 도구 설계 문서를 다시 쓰면서 `ptc-features-core.md` · `ptc-leftovers-core.md` · `ptc-qc4-and-nonblocking-fixes.md` 를
+지우고 `programmatic-tool-calling.md` · `programmatic-tool-calling-shell.md` · `tool-call-dispatcher.md` 의 절 번호를 바꿨다. 닫힌 항목에
+적힌 옛 문서 이름과 그 §번호(링크가 걸린 것 포함), `OQ-*` · 편차 번호(`A-DV*`, `B-DV*`) 는 모두 **옛 판본의 번호**다 — 쓴 시점의
+기록이므로 고치지 않았다. 읽는 법은 [`../design/README.md`](../design/README.md#4-옛-경로-대응표) §4 표(`git show <커밋>:docs/design/tool/<파일>`)다.
+열린 항목의 링크와 번호는 새 판이다.
 
 각 항목의 **어디** 줄은 줄 번호 없이 파일만 가리키며, 모두 2026-11-02 에 확인했다. 경로는 `modules/aimon-core/src/main/java/at/aimon/core/` 기준이다.
 
@@ -81,7 +87,9 @@
 
 **무엇을.** 인트리 도구를 하나씩 보고 `DestructiveBehavior` 와 `IdempotencyBehavior` 를 선언한다.
 
-**왜.** 인트리 도구 가운데 `NON_DESTRUCTIVE` 나 `IDEMPOTENT` 를 선언한 것이 없다(`McpTool` 은 서버 주장을 옮길 뿐이다). 그래서
+**왜.** 인트리 도구 가운데 getter 로 `NON_DESTRUCTIVE` 나 `IDEMPOTENT` 를 선언한 것이 없다(`McpTool` 은 서버 주장을 옮길 뿐이다).
+`ExecuteCode` 의 서술자는 예외지만 결론을 바꾸지 않는다 — GraalJS 엔진일 때 `NON_DESTRUCTIVE` 를 내되 `approvalDelegated` 라서 관문이
+그 호출 대신 중첩 호출을 판정하고, 셸 엔진일 때는 `DESTRUCTIVE` 다. 그래서
 게이트를 배선하면 파괴적 도구가 아니라 쓰는 도구 전부가 무인 경로에서 실패하고, 면제선을 `MUTATING` 으로 올려도 면제되는 것이
 없다. routine 재시도도 읽기 도구와 `TRUST` 된 MCP 도구에서만 일어난다. 도구 하나하나에 대한 판단이므로 일괄 변경으로 묶지 않는다.
 
@@ -213,7 +221,7 @@ provider 등록과 `ToolSearchTool` 등록을 조립이 직접 해야 한다. `T
 **왜.** 스윕 나이는 지우는 실행의 설정 `max(2 × maxWallClock, 20 분)` 이다. `maxWallClock` 이 서로 다르고 10 분을 넘는 두 프로세스
 (다르게 설정된 노드)가 한 샌드박스를 나눠 쓰면, 짧은 쪽의 실행이 긴 쪽의 살아 있는 실행 디렉터리를 지울 수 있다. 그러면 긴 쪽의
 응답 파일 쓰기가 실패해 그 실행이 `SCRIPT_ERROR` 로 끝난다. heartbeat 는 이 의존을 없애지만, 멈춘 감시 스레드가 살아 있는 실행을
-지우게 하는 자기 실패 모드를 들인다 — 그래서 [설계 기록](../design/tool/ptc-qc4-and-nonblocking-fixes.md) §3 item 5 가 기각했다.
+지우게 하는 자기 실패 모드를 들인다 — 그래서 [셸 엔진](../design/tool/programmatic-tool-calling-shell.md) §8 이 기각했다.
 
 **어디.** `tools/code/shell/ShellCodeExecutionEngine.java` 의 `sweepAge`, 런타임 `aimon_ptc.py` 의 `_sweep`(경로는
 `modules/aimon-core/src/main/resources/at/aimon/core/tools/code/shell/`). 설계는 [셸 엔진](../design/tool/programmatic-tool-calling-shell.md) §8.
@@ -233,7 +241,7 @@ provider 등록과 `ToolSearchTool` 등록을 조립이 직접 해야 한다. `T
 말한다.
 
 **어디.** 저장소 [aimon-sandbox](https://github.com/kangwoo/aimon-sandbox) — `ShellEngineContractTest`, `docs/design/ptc-shell-provider.md`
-§9, `docs/design/workspace-sandbox.md` §20. 코어 쪽은 [설계 기록](../design/tool/ptc-qc4-and-nonblocking-fixes.md) §2. 2026-11-06 확인.
+§9, `docs/design/workspace-sandbox.md` §20. 코어 쪽은 [셸 엔진](../design/tool/programmatic-tool-calling-shell.md) §7. 2026-11-06 확인.
 
 **언제 다시 볼까.** 이 수정을 담은 코어 스냅숏(또는 릴리스)이 배포될 때.
 
@@ -249,7 +257,7 @@ provider 등록과 `ToolSearchTool` 등록을 조립이 직접 해야 한다. `T
 
 **언제 다시 볼까.** "a reply write was still in flight" WARN 이 운영에서 보일 때, 또는 PTC 지연 측정(PTC 문서 §18)을 할 때.
 
-**어떻게 닫았나.** 재고 2 초로 줄였다([남은 일 설계](../design/tool/ptc-leftovers-core.md) §1.12). **전제가 달랐다** — 상한이 묶는
+**어떻게 닫았나.** 재고 2 초로 줄였다(남은 일 설계 `ptc-leftovers-core.md` §1.12). **전제가 달랐다** — 상한이 묶는
 것은 "응답 쓰기 몇 번" 이 아니라 **이미 진행 중인 쓰기마다 시도 한 번**이다. `writeReply` 는 관문을 시도 하나에만 쥐고 다음 시도 전에
 `closed` 를 다시 보므로, 닫힌 뒤에는 재시도도 그 사이의 대기도 시작하지 않고, 진행 중인 쓰기들은 나란히 돈다. 그래서 값은 가장 느린
 백엔드의 쓰기 한 번에 넉넉한 상한이면 된다. `close()` 가 기다린 시간을 돌려주게 하고(패키지 비공개), 게이트된 측정
@@ -269,14 +277,14 @@ provider 등록과 `ToolSearchTool` 등록을 조립이 직접 해야 한다. `T
 
 **왜.** 포매터가 `join_lines_in_comments=false` 라 120 칸을 조금 넘긴 주석 줄은 끊기기만 하고 다시 붙지 않는다. 한두 단어가 줄 하나를
 차지하는 자리가 저장소 전체에 약 450 개 있고(2026-11-07 휴리스틱 스캔), 가드는 그중 PTC 코드의 약 20 개만 막는다. 포매터 설정을 켜는
-것은 모든 주석을 한 번에 다시 흘려 열린 브랜치가 모두 충돌하므로 [설계 기록](../design/tool/ptc-features-core.md) A.1 이 기각했다.
+것은 모든 주석을 한 번에 다시 흘려 열린 브랜치가 모두 충돌하므로 설계 기록 `ptc-features-core.md` A.1 이 기각했다.
 
 **어디.** `modules/aimon-core/src/test/java/at/aimon/core/architecture/CommentReflowTest.java`, `config/eclipse/eclipse-formatter.xml`.
-설계는 [기능 마무리 설계](../design/tool/ptc-features-core.md) A.1 · §1.3 (OQ-A1). 2026-11-07 확인.
+설계는 기능 마무리 설계 `ptc-features-core.md` A.1 · §1.3 (OQ-A1). 2026-11-07 확인.
 
 **언제 다시 볼까.** 다른 패키지에서 같은 줄바꿈이 리뷰 지적으로 나올 때 — 그 패키지를 범위에 넣는다.
 
-**어떻게 닫았나.** 패키지 하나씩이 아니라 한 번에 넓혔다([남은 일 설계](../design/tool/ptc-leftovers-core.md) PR 3 · §6).
+**어떻게 닫았나.** 패키지 하나씩이 아니라 한 번에 넓혔다(남은 일 설계 `ptc-leftovers-core.md` PR 3 · §6).
 `CommentReflowTest` 는 이제 모든 `modules/*/src/main/java` · `src/test/java`(파일 1,000 개 넘게, 모듈 15 개 이상을 단언한다)와
 `docs/**/*.md`, 저장소 루트의 `README` · `CONTRIBUTING` · `SECURITY` · `CODE_OF_CONDUCT` · `CHANGELOG`(와 `.ko.md`)를 읽는다.
 `CHANGELOG` 는 `[Unreleased]` 절만 읽는다 — 배포된 절은 기록이라 다시 흘리지 않는다. 걸린 줄은 버리는 스크립트로 기계적으로 다시
@@ -297,14 +305,14 @@ provider 등록과 `ToolSearchTool` 등록을 조립이 직접 해야 한다. `T
 남기기로 했다. 직접 호출 span 은 실행기의 정책을 따르므로, 내용 기록을 켠 배포에서도 코드 경로의 호출만 내용이 없다.
 
 **어디.** `tools/code/DefaultToolCallBridge.java` 의 `dispatch`, `tools/ToolContextKeys.java`. 설계는
-[기능 마무리 설계](../design/tool/ptc-features-core.md) A.5.2. 2026-11-07 확인.
+기능 마무리 설계 `ptc-features-core.md` A.5.2. 2026-11-07 확인.
 
 **언제 다시 볼까.** 코드 경로 호출의 결과를 trace 에서 봐야 하는 디버깅 요청이 올 때.
 
 **어떻게 닫았나.** 도구 문맥 키 `ToolContextKeys.TRACE_PAYLOAD_POLICY`(write-once)를 `TRACER` 가 묶이는 모든 자리 — 메인 루프의
 iteration 문맥(같은 "없을 때만" 조건으로), 슬래시 명령 문맥, 포크의 iteration 문맥, 루틴 스텝 문맥 — 에 그 실행기의 정책으로 묶고,
 브리지가 그것을 읽는다. 키가 없으면 요약만이라 `TRACER` 만 묶는 임베더는 바뀌는 것이 없다. 정책은 하나다 — 내용 기록을 켠 운영자는 같은
-도구의 결과를 직접 경로에서 이미 받고, 상한은 같은 `truncate` 다([남은 일 설계](../design/tool/ptc-leftovers-core.md) §1.11, OQ-3).
+도구의 결과를 직접 경로에서 이미 받고, 상한은 같은 `truncate` 다(남은 일 설계 `ptc-leftovers-core.md` §1.11, OQ-3).
 "중첩 결과는 크고 민감할 수 있다" 는 왜의 문장은 참이지만, 그 판단은 이미 직접 경로에서 운영자가 내린 것이었다.
 검사: `DefaultToolCallBridgeTracingTest#payloadPolicyCapturesContent`·`#payloadPolicyAbsentIsSummaryOnly`,
 `OrcaAgentExecutorTracingTest#payloadPolicyBoundBesideTheTracer` 와 슬래시 명령·포크·루틴의 트레이싱 테스트.
@@ -317,7 +325,7 @@ iteration 문맥(같은 "없을 때만" 조건으로), 슬래시 명령 문맥, 
 없고, 스킬의 직접 도구 호출은 trace 에 나오지 않는다 — 스킬의 `ExecuteCode` 가 낸 중첩 호출만 COMMAND span 아래에 붙는다(편차 A-DV2).
 
 **어디.** `skill/execution/llm/LlmSkillExecutor.java`, `agent/impl/orca/CommandTrace.java`. 설계는
-[기능 마무리 설계](../design/tool/ptc-features-core.md) A.5.4 · §1.3, [PTC](../design/tool/programmatic-tool-calling.md) §21. 2026-11-07 확인.
+기능 마무리 설계 `ptc-features-core.md` A.5.4 · §1.3, [PTC](../design/tool/programmatic-tool-calling.md) §21. 2026-11-07 확인.
 
 **언제 다시 볼까.** 슬래시 스킬이 `ExecuteCode` 를 제안받게 될 때(PTC PR 2) — 그때 이유를 남길 자리가 필요해진다. PR 2 에서 그렇게
 되었다(2026-11-07): 포크 루프는 이 속성을 갖췄고 슬래시 스킬 루프만 남았다. 이제 다시 볼 때다.
@@ -328,7 +336,7 @@ iteration 문맥(같은 "없을 때만" 조건으로), 슬래시 명령 문맥, 
 가리키도록 돌려, 스킬의 `ExecuteCode` 가 낸 중첩 호출은 COMMAND span 이 아니라 그 호출의 TOOL span 아래에 붙는다(편차 A-DV2 는 그렇게
 바뀌었다). LLM 호출은 메타데이터 오버로드로 보내되 span 위치만 싣는다(`Spans.traceCarrier`) — 전에는 귀속이 없었고, 턴의 귀속을 실으면
 사용량이 다른 곳에 매겨진다. `InvokerType` 에 새 값은 두지 않았다. 모든 span 연산은 `Spans.*Safely` 라 트레이서가 던져도 스킬은 계속하고,
-트레이서가 없거나 부모가 없으면 아무것도 열지 않는다([남은 일 설계](../design/tool/ptc-leftovers-core.md) §2.1, §5). 검사:
+트레이서가 없거나 부모가 없으면 아무것도 열지 않는다(남은 일 설계 `ptc-leftovers-core.md` §2.1, §5). 검사:
 `LlmSkillExecutorTracingTest`(트리·속성·LLM 메타데이터·`ExecuteCode` 중첩·`ptc.unavailable_reason`·최대 iteration 의 오류·트레이싱 꺼짐·
 사용량 귀속). 무엇을의 "iteration 마다" 는 정확히는 "LLM 호출마다" 다 — 마지막 답의 호출도 자기 span 을 갖는다.
 
@@ -343,7 +351,7 @@ B-DV1, OQ-B5). 그래서 코드로만 일하도록 만든 서브에이전트는 
 허가가 필요하다.
 
 **어디.** `agent/tool/ProgrammaticToolSettings.java` 의 `narrowedBy`, `subagent/DefaultSubagentExecutionManager.java` 의
-`applyProgrammaticCeiling`. 설계는 [기능 마무리 설계](../design/tool/ptc-features-core.md) B.1.1, [PTC](../design/tool/programmatic-tool-calling.md)
+`applyProgrammaticCeiling`. 설계는 기능 마무리 설계 `ptc-features-core.md` B.1.1, [PTC](../design/tool/programmatic-tool-calling.md)
 §7.2 · §21. 2026-11-07 확인.
 
 **언제 다시 볼까.** `caller-ceiling` 경고("sets programmatic-tools, but its caller allows none of them")가 실제 배치에서 보고될 때.
@@ -360,7 +368,7 @@ B-DV1, OQ-B5). 그래서 코드로만 일하도록 만든 서브에이전트는 
 막은 코드 경로의 데이터 범위를 여는 길이 된다. 넷째, 계기가 오지 않았다 — 실제 배치에서 `caller-ceiling` WARN 이 보고된 적이 없다.
 **남는 것(등록하지 않는다).** "자식에게만 PTC" — 루트 자신의 모델은 `ExecuteCode` 를 받지 않고 포크만 받게 하는 것은 지금 표현할 수 없다.
 필요해지면 불변식을 지키는 모양은 자식 쪽 허가가 아니라 **루트 쪽** 설정(예: 천장으로는 싣되 제안하지는 않는 루트의
-`programmatic-tools`)이다. 여기서 설계하지 않는다([남은 일 설계](../design/tool/ptc-leftovers-core.md) §2.4). 정했고 할 일이 남지 않았으므로
+`programmatic-tools`)이다. 여기서 설계하지 않는다(남은 일 설계 `ptc-leftovers-core.md` §2.4). 정했고 할 일이 남지 않았으므로
 닫힘이다(README 규칙 4).
 
 ## TC-25 — 스킬·포크 안에서 띄운 백그라운드 `Workflow` 실행의 천장 · **닫힘** *(2026-11-07)*
@@ -373,7 +381,7 @@ B-DV1, OQ-B5). 그래서 코드로만 일하도록 만든 서브에이전트는 
 기존 동작이고, PTC 에서는 워크플로 서브에이전트가 programmatic 설정을 갖지 않아 지금은 효과가 없다(편차 B-DV1 의 예외).
 
 **어디.** `tools/workflow/WorkflowTool.java` 의 `runInBackground`, `agent/impl/orca/OrcaAgentRuntimeFactory.java` 의 워크플로 런처.
-설계는 [기능 마무리 설계](../design/tool/ptc-features-core.md) §2. 2026-11-07 확인.
+설계는 기능 마무리 설계 `ptc-features-core.md` §2. 2026-11-07 확인.
 
 **언제 다시 볼까.** 워크플로 서브에이전트가 programmatic 설정을 갖게 될 때(`InlineSubagentResolver` 가 그것을 복사하기 시작할 때),
 또는 백그라운드 런처를 호출마다 짓게 될 때.
@@ -386,7 +394,7 @@ B-DV1, OQ-B5). 그래서 코드로만 일하도록 만든 서브에이전트는 
 id 의 다음 제출이 모두 "이 노드에 없다" 로 실패한다. 둘이 겹치지 않으면 `BackgroundRunRefusedException` 이고, 두 도구는 그것을 "잘못된
 매개변수" 가 아니라 거절로 보고한다. 같은 요청이 더 좁은 호출자에게서 오면 넓은 실행에 합류하지 않도록 두 도구가 실행 id 에 천장의
 다이제스트(`ceilingDigest()`)를 붙인다. 호출마다 실행기를 짓는 대안은 기각 — 실행은 호출보다 오래 살아야 하고 풀과 재개 캐시는 에이전트
-단위다([남은 일 설계](../design/tool/ptc-leftovers-core.md) §2.2, §5). 검사: `DefaultWorkflowRunnerBackgroundTest`(교집합·단조성·점유 전
+단위다(남은 일 설계 `ptc-leftovers-core.md` §2.2, §5). 검사: `DefaultWorkflowRunnerBackgroundTest`(교집합·단조성·점유 전
 거절·기본 메서드 위임), `WorkflowToolBackgroundModeTest` · `GraalJsWorkflowToolTest`(천장 둘이면 id 둘, 하나면 합류, 거절 문구),
 `BackgroundWorkflowCeilingE2EIntegrationTest`(허용 목록 `[Read, Workflow]` 인 슬래시 스킬의 백그라운드 실행 — 서브에이전트의
 `callerAllowedTools` ⊆ `[Read, Workflow]`). 왜의 "지금은 효과가 없다" 는 programmatic 쪽에만 맞다 — 허용 목록 쪽은 지금 효과가 있고,
@@ -402,7 +410,7 @@ programmatic 쪽은 워크플로 서브에이전트가 그 설정을 갖게 되�
 같은 비대칭이 이미 있다.
 
 **어디.** `tools/skill/SkillTool.java` 의 인라인 분기, `skill/execution/llm/LlmSkillExecutor.java`. 설계는
-[기능 마무리 설계](../design/tool/ptc-features-core.md) §2, 테스트 `SlashSkillProgrammaticCeilingE2EIntegrationTest`. 2026-11-07 확인.
+기능 마무리 설계 `ptc-features-core.md` §2, 테스트 `SlashSkillProgrammaticCeilingE2EIntegrationTest`. 2026-11-07 확인.
 
 **언제 다시 볼까.** 스킬의 `allowed-tools` 를 모델 호출 경로에서도 강제하자는 요청이 올 때 — 둘은 같은 변경이다.
 
@@ -415,7 +423,7 @@ programmatic 쪽은 워크플로 서브에이전트가 그 설정을 갖게 되�
 좁힌 스킬 뒤에는 셸 엔진이 꺼진다. 좁혀진 디스패처가 `CALLER_*` 를 싣기 때문에 그 뒤에 띄운 포크와 백그라운드 실행(TC-25)도 스킬로
 좁혀진다. 같은 응답의 호출은 이미 제안된 천장으로 돌고, 좁혀진 턴은 승인 대기로 멈추지 않는다 — 멈춘 실행을 이어 가는 다음 실행은
 에이전트의 천장에서 시작하므로, 그 턴의 승인 필요 스킬은 "새 턴에서 다시 요청하라" 는 오류로 닫힌다. 모델은 스킬 결과의 한 줄로
-좁혀진 사실을 듣는다([남은 일 설계](../design/tool/ptc-leftovers-core.md) §2.3, §5, PTC §7.2). 검사: `InlineSkillCeilingTest`,
+좁혀진 사실을 듣는다(남은 일 설계 `ptc-leftovers-core.md` §2.3, §5, PTC §7.2). 검사: `InlineSkillCeilingTest`,
 `SkillToolTest`, `SlashSkillProgrammaticCeilingE2EIntegrationTest`(경우 2 가 뒤집혔다 — 모델이 부른 `Skill(probe)` 뒤의 포크는 이제 스킬로
 좁혀진다. 다음 iteration 의 제안, 같은 응답의 호출, 포크 루프, 메인·포크·슬래시 루프의 패턴 `Bash`), `OrcaAgentExecutorSkillSuspendTest`
 (좁혀진 턴은 멈추지 않는다, 좁히기 전은 멈춘다). 무엇을이 "정할지" 라고 물은 것은 정했다 — 강제한다. 좁히기만 하므로 결정보다 구현의 일이었다.
@@ -495,7 +503,7 @@ event loop")으로 시작했다. 설명은 "Functions:" 아래에 `async def` �
 **왜.** 지금은 싣지 않는다. 포크의 제안 문맥이 이미 좁혀진 설정(`none`)을 들고, `ExecuteCodePlan` 은 제안 문맥이 코드에 도구를 여는
 에이전트에만 이유를 보고하기 때문이다(`reportedReason`). 운영자에게 알리는 것은 `DefaultSubagentExecutionManager` 의 WARN("caller
 allows none") 하나뿐이고, 그것도 서브에이전트 이름마다 JVM 에 한 번이다 — trace 만 보는 사람은 그 포크가 왜 코드를 못 썼는지 알 수
-없다. [남은 일 설계](../design/tool/ptc-leftovers-core.md) §1.9 경우 3 은 이 속성이 있다고 보고 테스트를 적었다가 빌드에서 틀린
+없다. 남은 일 설계 `ptc-leftovers-core.md` §1.9 경우 3 은 이 속성이 있다고 보고 테스트를 적었다가 빌드에서 틀린
 전제로 드러났다(§4).
 
 **어디.** `tools/code/ExecuteCodePlan.java` 의 `of` · `reportedReason`, `subagent/DefaultSubagentExecutionManager.java` 의
@@ -521,7 +529,7 @@ allows none") 하나뿐이고, 그것도 서브에이전트 이름마다 JVM 에
 **왜.** `ShellCodeExecutionEngine.classify` 는 `DONE` 없는 종료에서 런타임이 보낸 로그가 비었으면 셸 stderr 를 결과의 `logs` 로 쓴다
 (`logs.isEmpty() ? stderr : logs`). TC-29 가 런타임의 출력을 프로그램 프레임만으로 줄였지만, 런타임이 출력기를 설치하기 전에 죽거나
 (`main` 앞부분의 예외) `python3` 자체가 실패하면 그 traceback 이 실행 디렉터리의 호스트 경로를 실은 채 모델에게 간다. 드문 경로이고
-모델이 원인을 알아야 할 수도 있어(`python3` 이 없음) 이 변경에서는 고치지 않았다([남은 일 설계](../design/tool/ptc-leftovers-core.md)
+모델이 원인을 알아야 할 수도 있어(`python3` 이 없음) 이 변경에서는 고치지 않았다(남은 일 설계 `ptc-leftovers-core.md`
 §1.7, §4).
 
 **어디.** `tools/code/shell/ShellCodeExecutionEngine.java` 의 `classify`, `tools/code/shell/ShellProgramRun.java` 의 `shellStderr`.
@@ -572,3 +580,58 @@ allows none") 하나뿐이고, 그것도 서브에이전트 이름마다 JVM 에
 활성화는 트랜스크립트에 있다. 스킬의 허용 목록이 `ExecuteCode` 자체를 빼면 수용 필터가 먼저 거르므로 이유를 싣지 않는다 — 그때 이유는
 허용 목록이다. 검사: `InlineSkillCeilingTest#programmaticReason` · `#noProgrammaticReason`,
 `SlashSkillProgrammaticCeilingE2EIntegrationTest` 의 2(메인 루프)·12(슬래시 스킬 루프)·13(포크).
+
+## TC-33 — GraalJS 엔진의 게스트 힙·CPU 한도 · **열림**
+
+*(2026-12-21 등록. 출처는 도구 설계 문서 2차 재구성 — 옛 `programmatic-tool-calling.md` §19 열린 질문 1.)*
+
+**무엇을.** Oracle GraalVM 의 `SandboxPolicy.UNTRUSTED`(게스트 힙·CPU 한도)를 `ExecuteCode` 의 GraalJS 엔진에서 선택적으로 쓸 수 있게 할지 정한다.
+
+**왜.** 지금 GraalJS 엔진의 한도는 시간·출력·중첩 호출 수뿐이고, 게스트 코드가 쓰는 힙에는 상한이 없다. `UNTRUSTED` 정책은
+런타임이 Oracle GraalVM 일 때만 쓸 수 있어 기본값으로 둘 수 없다.
+
+**어디.** `modules/aimon-graaljs/src/main/java/at/aimon/graaljs/code/GraalJsCodeExecutionEngine.java`. 2026-12-21 확인.
+
+**언제 다시 볼까.** GraalJS 엔진을 신뢰하지 않는 입력에 쓰는 배치가 Oracle GraalVM 위에서 돌 때.
+
+## TC-34 — 루프와 LLM span 의 기록이 fail-safe 헬퍼를 거치지 않는다 · **열림**
+
+*(2026-12-21 등록. 출처는 도구 설계 문서 2차 재구성의 결정 G3 ③.)*
+
+**무엇을.** 열린 span 의 기록(`setAttribute` · `error` · `close`)을 아직 직접 부르는 자리 — 메인·포크 루프의 ITERATION · TURN, SUBAGENT,
+COMMAND, ROUTINE span 과 LLM span 의 본체 — 에서도 `tracing.Spans.*Safely` 로 감싼다.
+
+**왜.** `Spans.*Safely` 는 `Tracer.Span` 구현이 던질 수 있어서 생겼고, 지금은 도구·중첩 호출·슬래시 스킬 루프 경로만 쓴다.
+그 밖의 자리는 span 을 직접 부르므로 던지는 span 구현이 그 실행을 깰 수 있다. COMPACTION 은 `CompactionObserver.failSafe` 로 따로 막혀 있다.
+설계는 [`../design/observability/tracing.md`](../design/observability/tracing.md) §4.5 가 지금 범위를 적는다.
+
+**어디.** `tracing/Spans.java`, `agent/impl/orca/OrcaAgentExecutor.java`, `subagent/execution/DefaultSubagentExecutor.java`. 2026-12-21 확인.
+
+**언제 다시 볼까.** 던질 수 있는 `Tracer` 구현을 붙이는 배치가 나오거나 두 실행기의 span 코드를 손볼 때.
+
+## TC-35 — 쓰이지 않는 `SkillPermissionManager` 를 지운다 · **열림**
+
+*(2026-12-21 등록. 출처는 도구 설계 문서 2차 재구성의 결정 G3 ⑤.)*
+
+**무엇을.** `SkillPermissionManager` 와 그것만 던지는 `SkillPermissionException` 을 지우거나 폐기 표시한다.
+
+**왜.** 이 클래스는 첫 커밋부터 생성하는 곳이 없다. 스킬 `allowed-tools` 는 슬래시·인라인·포크 세 경로 모두 `AllowedTools.intersect`
+→ `DefaultToolPermissionValidator` 로 강제된다([`../design/tool/tool-contract.md`](../design/tool/tool-contract.md) §6.2). 남아 있으면 이것이
+권한 경로라고 읽게 된다. 배포 모듈의 public API 라서 지우는 것은 호환을 깨는 변경이다.
+
+**어디.** `skill/permission/SkillPermissionManager.java`, `skill/exception/SkillPermissionException.java`. 2026-12-21 확인.
+
+**언제 다시 볼까.** 다음 호환을 깨는 릴리스를 준비할 때.
+
+## TC-36 — 슬래시 명령의 스킬 루프에서 도구 검색이 동작하지 않는다 · **열림**
+
+*(2026-12-21 등록. 출처는 도구 설계 문서 2차 재구성의 결정 G3 ⑥.)*
+
+**무엇을.** 슬래시 명령의 스킬 루프(`LlmSkillExecutor`)에 도구 검색 뷰를 만들지 정한다.
+
+**왜.** 메인·포크 루프는 실행마다 검색 뷰를 만들지만 스킬 루프는 만들지 않는다. 그래서 그 루프에서는 deferred 도구가 제안되지 않고
+`ToolSearch` 를 부르면 오류다. 도구 검색이 인트리에서 켜질 수 없는 동안([TC-9](#tc-9--도구-검색을-인트리에서-켤-수-있게-한다--열림))은 드러나지 않는다.
+
+**어디.** `skill/execution/llm/LlmSkillExecutor.java`. 2026-12-21 확인.
+
+**언제 다시 볼까.** TC-9 를 닫을 때.

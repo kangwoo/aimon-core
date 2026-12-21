@@ -20,7 +20,7 @@ import at.aimon.core.programmatic.CodeExecutionEngine;
 
 /**
  * The Python half of the renderer agrees with the runtime about which tool names become functions
- * (ptc-leftovers-core §1.5): a name the runtime binds as a global of its own, a keyword or a dunder name is rendered in
+ * (shell doc §5): a name the runtime binds as a global of its own, a keyword or a dunder name is rendered in
  * the {@code call_tool("name", args)} form, so the description never advertises a function the program cannot call.
  */
 @DisplayName("ToolApiRenderer — Python names the runtime cannot bind go through call_tool")

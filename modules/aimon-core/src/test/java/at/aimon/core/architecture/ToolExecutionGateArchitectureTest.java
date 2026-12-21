@@ -91,7 +91,7 @@ class ToolExecutionGateArchitectureTest {
     /**
      * Keeps {@link ToolExecutionManager#execute} and {@link ToolExecutionManager#executeAll} reachable only from
      * {@code at.aimon.core.toolinvocation..} — the gated dispatcher and the explicitly named ungated one
-     * (tool-call-dispatcher design §3 #8).
+     * (tool-call-dispatcher design §6 #8).
      *
      * <p>
      * The schema rule above cannot see this bypass: a caller of the execution manager reaches the tool through

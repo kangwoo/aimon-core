@@ -22,7 +22,7 @@ import at.aimon.graaljs.internal.JsProgramRun;
 
 /**
  * The JavaScript engine of {@code ExecuteCode}: a GraalJS isolate in the host JVM
- * ({@code docs/design/tool/programmatic-tool-calling.md} §10).
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §9).
  *
  * <p>
  * Each program gets its own deny-by-default context on the shared engine — no host access, no I/O, no threads, no
@@ -37,7 +37,7 @@ import at.aimon.graaljs.internal.JsProgramRun;
  *
  * <p>
  * GraalJS Community Edition has no hard limit on the guest heap or CPU time: the engine stops privilege escalation and
- * host-side copy exhaustion, not a guest that exhausts its own heap. It says so once, as a warning, when built (§10.3).
+ * host-side copy exhaustion, not a guest that exhausts its own heap. It says so once, as a warning, when built (§9.3).
  *
  * <p>
  * Application-scoped and thread-safe. Shares a {@link GraalJsEngineHolder} with {@code WorkflowJs} when built over one
@@ -70,7 +70,7 @@ public final class GraalJsCodeExecutionEngine implements CodeExecutionEngine {
         this.holder = Objects.requireNonNull(holder, "holder cannot be null");
         this.ownsHolder = ownsHolder;
         log.warn("GraalJS ExecuteCode engine assembled: GraalJS Community Edition has no hard limit on a program's "
-                + "guest heap, so a program can exhaust this JVM's memory (programmatic-tool-calling design §10.3)");
+                + "guest heap, so a program can exhaust this JVM's memory (programmatic-tool-calling design §9.3)");
     }
 
     /**

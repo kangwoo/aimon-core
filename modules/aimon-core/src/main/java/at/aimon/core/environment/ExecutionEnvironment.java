@@ -40,7 +40,7 @@ public interface ExecutionEnvironment {
      * <p>
      * Returning the shell provisions nothing. An environment that provisions lazily does so on the first command or
      * file operation, never here, because an offer asks for the shell on every iteration
-     * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §4).
+     * ({@code docs/design/tool/execution-environment.md} §6.4, §14).
      *
      * @return the shell (never null)
      */
@@ -118,7 +118,7 @@ public interface ExecutionEnvironment {
 
     /**
      * Returns the framework's own file access in this environment, outside the path rules
-     * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §3). The shell engine of {@code ExecuteCode} writes
+     * ({@code docs/design/tool/execution-environment.md} §3.1). The shell engine of {@code ExecuteCode} writes
      * its reply files through it, with an atomic create-new the model's {@link #fileSystem()} cannot express.
      *
      * <p>

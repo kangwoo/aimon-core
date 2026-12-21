@@ -4,7 +4,8 @@ import java.io.IOException;
 
 /**
  * The framework's own file access inside an execution environment, outside the path rules the model's file tools go
- * through ({@code docs/design/tool/programmatic-tool-calling-shell.md} §3, decision 3).
+ * through ({@code docs/design/tool/execution-environment.md} §3.1, §3.3; shell engine decision 3 in
+ * {@code docs/design/tool/programmatic-tool-calling-shell.md}).
  *
  * <p>
  * {@link ExecutionEnvironment#fileSystem()} is the model's: every path passes the environment's path rules, and it has

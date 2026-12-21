@@ -8,7 +8,7 @@ package at.aimon.core.shell;
  * A remote shell that ends a command for a limit of its own reports only an exit status the wrapper saw ("exit 137"),
  * which a caller cannot tell from a command that crashed. The shell says why instead, so a caller that reads the
  * command's output as a protocol — the shell engine of {@code ExecuteCode}
- * ({@code docs/design/tool/programmatic-tool-calling-shell.md} §13 S8) — can tell a flooded channel from a failed
+ * ({@code docs/design/tool/execution-environment.md} §14) — can tell a flooded channel from a failed
  * program.
  */
 public enum ShellKillCause {

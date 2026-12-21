@@ -50,15 +50,15 @@ import at.aimon.core.tracing.Spans;
  * <p>
  * The tool's grade and description depend on its offer context, so it is the one tool that overrides
  * {@link #describe(ToolOfferContext)}: the engine is chosen from the environment's static facts and the agent's
- * {@code programmatic-engine} (§6.2), the callable set is what the agent's {@code programmatic-tools} leaves after the
- * offer's eligibility, the tools' own declarations and the code-path rules (§7.3), and the grade is
+ * {@code programmatic-engine} (§5.2), the callable set is what the agent's {@code programmatic-tools} leaves after the
+ * offer's eligibility, the tools' own declarations and the code-path rules (§6.4), and the grade is
  * {@code max(engine's intrinsic grade, callable set)} (decision 10). Without an engine or a callable tool the tool is
  * not offerable. Its constant getters answer with the most conservative grade, for a reader that has no offer.
  *
  * <p>
  * A run freezes the callable set from the call's offer context, hands every nested call to a {@link ToolCallDispatcher}
  * on the {@code CODE} path through a per-call bridge, and returns the program's standard output as the observation,
- * followed by the notices and hook feedback the nested calls produced (§12.1). Never throws.
+ * followed by the notices and hook feedback the nested calls produced (§11.1). Never throws.
  *
  * <p>
  * Stateless: the engines are application-scoped and owned by the assembly that built them. The only thing it keeps is
@@ -171,7 +171,7 @@ public final class ExecuteCodeTool extends AbstractTool {
     /**
      * Declares {@link InterruptBehavior#COOPERATIVE}: the engine watches the execution's cancellation signal (through
      * the bridge's child signal) and stops the program, and the tool returns a result rather than being abandoned
-     * (§13.2).
+     * (§12.2).
      */
     @Override
     public InterruptBehavior getInterruptBehavior() {
@@ -282,7 +282,7 @@ public final class ExecuteCodeTool extends AbstractTool {
                         .errorMessage("the engine failed: " + e.getMessage()).build();
             }
             // A limit the bridge stopped the program for (the call limit, the fork quota) wins over every status the
-            // engine saw — the cancellation it caused, and a COMPLETED from a program that caught the refusal (§13.1)
+            // engine saw — the cancellation it caused, and a COMPLETED from a program that caught the refusal (§12.1)
             // — except a protocol violation, which stays not retryable with its ERROR log (decision 7).
             final Optional<String> limit = bridge.limitExceeded();
             if (limit.isPresent() && outcome.getStatus() != CodeExecutionStatus.PROTOCOL_VIOLATION) {
@@ -323,8 +323,8 @@ public final class ExecuteCodeTool extends AbstractTool {
 
     /**
      * Sets {@code ptc.language} on this call's span and, for an engine bound by it, {@code ptc.tool_scope} — on every
-     * bound run, not only {@code unrestricted}, so {@code environment} and {@code host} are visible too (§12.2; design
-     * deviation A-DV1).
+     * bound run, not only {@code unrestricted}, so {@code environment} and {@code host} are visible too
+     * (§11.4).
      */
     private static void annotateSpan(ToolContext context, CodeExecutionEngine engine, ExecuteCodePlan plan) {
         ToolSpans.currentSpan(context).ifPresent(span -> {

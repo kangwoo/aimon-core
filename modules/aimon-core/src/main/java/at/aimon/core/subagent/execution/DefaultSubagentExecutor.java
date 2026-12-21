@@ -1371,7 +1371,7 @@ public class DefaultSubagentExecutor implements SubagentExecutor {
         // admits them here, and no enricher can hand it an unlimited one.
         builder.put(ToolContextKeys.TOOL_CALL_QUOTA, toolCalls);
         // The fork's tool ceiling, starting at its effective scope, which a model-invoked inline skill narrows for the
-        // rest of the fork (programmatic-tool-calling design §7.2). Write-once and before the enrichers.
+        // rest of the fork (tool-call-dispatcher design §5.3). Write-once and before the enrichers.
         builder.put(ToolContextKeys.INLINE_SKILL_CEILING, InlineSkillCeiling.startingAt(
                 context.getSubagent().getAllowedTools(), context.getSubagent().getMetadata().getProgrammatic()));
 
@@ -1457,7 +1457,7 @@ public class DefaultSubagentExecutor implements SubagentExecutor {
      *
      * <p>
      * Once the offer is made, the iteration span records why {@code ExecuteCode} was left out, for a fork that opens
-     * tools to code (§12.2) — the reason is known only after the offer.
+     * tools to code (programmatic-tool-calling design §11.4) — the reason is known only after the offer.
      *
      * @param lc
      *            the loop context of the running fork
@@ -1512,7 +1512,7 @@ public class DefaultSubagentExecutor implements SubagentExecutor {
      * <p>
      * Once a model-invoked inline skill has narrowed the fork, all three — the admission, the programmatic settings
      * and the allow-list the {@code Bash} fact reads — come from {@code ceiling} instead, so the offer follows the
-     * skill for the rest of the fork (programmatic-tool-calling design §7.2).
+     * skill for the rest of the fork (tool-call-dispatcher design §5.3).
      */
     private ToolOfferContext offerContextOf(LoopContext lc, InlineSkillCeiling.Snapshot ceiling) {
         final Subagent subagent = lc.subagent();
@@ -2330,7 +2330,7 @@ public class DefaultSubagentExecutor implements SubagentExecutor {
                     .put(ToolContextKeys.TOOL_OFFER_CONTEXT, offerContext);
             if (metadata != lc.effectiveMetadata) {
                 // The tracer beside metadata that names this iteration, so a tool that makes calls of its own
-                // (ExecuteCode) opens their TOOL spans under its own (§12.2).
+                // (ExecuteCode) opens their TOOL spans under its own (programmatic-tool-calling design §11.4).
                 toolContext.put(ToolContextKeys.LLM_CALL_METADATA_KEY, metadata).put(ToolContextKeys.TRACER, lc.tracer)
                         .put(ToolContextKeys.TRACE_PAYLOAD_POLICY, lc.tracePayloadPolicy);
             }

@@ -34,8 +34,11 @@ public enum ConcurrencyBehavior {
 
     /**
      * The tool is safe to run at the same time as other {@code CONCURRENT_SAFE} tools in the same batch. It must be
-     * free of observable side effects (or idempotent) and must only touch shared mutable state through thread-safe
-     * means. Use for read-only / idempotent tools (e.g. {@code Read}, {@code Grep}, {@code WebFetch}).
+     * free of observable side effects, or give the same result whichever order it runs in against the other calls of
+     * the batch, and must only touch shared mutable state through thread-safe means. Idempotence alone is not enough:
+     * it says a repeated call converges, not that two different calls commute ({@code
+     * docs/design/tool/side-effect-axes.md} §1). Use for read-only tools (e.g. {@code Read}, {@code Grep},
+     * {@code WebFetch}).
      *
      * <p>
      * Declaring this is a contract: the tool's {@code execute} method, and any Pre/PostTool hooks registered for it,

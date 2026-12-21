@@ -244,7 +244,7 @@ public final class ToolOfferContext {
     /**
      * Returns the descriptors of the named tools that are eligible for this offer — in the registry, admitted,
      * described in this context, offerable and within the ceiling — before code-only tools are withheld from the direct
-     * offer. This is step 1 of the callable set ({@code docs/design/tool/programmatic-tool-calling.md} §7.3). The
+     * offer. This is step 1 of the callable set ({@code docs/design/tool/programmatic-tool-calling.md} §6.4). The
      * result follows the order of {@code names}; a name with no eligible tool is left out.
      *
      * @param names

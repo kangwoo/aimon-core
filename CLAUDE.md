@@ -131,7 +131,7 @@ Within `aimon-core`, top-level packages follow a domain + impl split:
 - **`at.aimon.core.<domain>.impl`** — concrete implementations (`Default*`, `Local*`, `Orca*` ...)
   Do not import `*.impl` from outside the `at.aimon.core.<domain>..` tree; ArchUnit enforces this for
   `agent`, `workflow`, `filesystem`, `shell` and `environment` (`PackageDependencyArchitectureTest`). `<package>.internal` (any module) is internal too — helpers such as codecs — and only code under
-  `<package>..` may import it (`InternalPackageBoundaryTest`). External modules and other core packages must depend on neutral SPI packages instead.
+  `<package>..`, and only from the module that holds it, may import it (`InternalPackageBoundaryTest`). External modules and other core packages must depend on neutral SPI packages instead.
 - **`at.aimon.core.agent.orca`** — public Orca tool-provider SPI surface
   (`OrcaToolProvider`, `OrcaToolProviderContext`, `OrcaProviderDependencies`). External modules
   (the external `aimon-sandbox` and `aimon-browser-playwright`, ...) and other core packages

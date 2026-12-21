@@ -151,8 +151,10 @@ rebinding 도 막힌다. 모델이 소켓을 열면 안 되는 조립은 `websoc
 [가이드](../../features/tool/monitor-guide.md) 에 있다.
 
 **스키마는 상수다.** `Tool.getDefinition()` 은 `ToolContext` 를 받지 않고, 셸은 실행마다 `ExecutionEnvironment` 에서
-온다. 그래서 "이 셸은 스트리밍을 못 하니 `command` 를 빼자" 는 정의 시점에 알 수 없다. 세 필드를 항상 광고하고, 쓸 수
-없는 형태는 실행 시점에 이유를 붙여 오류로 돌려준다. 호스트 kind 목록은 매니저가 생성 시점에 고정하므로 도구 설명에
+온다. 그래서 "이 셸은 스트리밍을 못 하니 `command` 를 빼자" 는 정의 시점에 알 수 없다. 제안 시점의
+`describe(ToolOfferContext)` 는 셸이 선언한 기능을 볼 수 있지만 Monitor 는 그것을 오버라이드하지 않는다.
+`getDefinition()` 은 tool-search 카탈로그와 권한 검사가 읽는 정적 스키마로 남는다. 제안 시점 경로로 `command` 를 빼지
+않는 이유는 `확인 필요`. 세 필드를 항상 광고하고, 쓸 수 없는 형태는 실행 시점에 이유를 붙여 오류로 돌려준다. 호스트 kind 목록은 매니저가 생성 시점에 고정하므로 도구 설명에
 넣는다. `oneOf` 는 쓰지 않고 "정확히 하나" 는 `execute()` 가 검사한다.
 
 `MonitorStop(monitorId)` 는 같은 소유자의 모니터만 찾는다. 도구를 따로 두는 이유는 §9.2 에 있다.
@@ -320,8 +322,7 @@ source 가 준 텍스트는 `SystemReminderFormatter.sanitizeBody` 로 예약 �
 (`PackageDependencyArchitectureTest.toolsHoldNoFileSystemOrShellFields`). 시작 시점의 `ExecutionEnvironment` 를 들고, 실행할 때
 `environment.shell()` 을 읽는다.
 
-캡처 파일은 명령이 도는 동안 디스크에서 자란다(최대 30분). `grep --line-buffered` 로 거른 감시라면 작고, 거르지 않은 감시는
-§6.5 의 속도 제한에 먼저 걸린다.
+캡처 파일은 명령이 도는 동안 디스크에서 자란다(최대 30분). 거르지 않은 감시는 디스크보다 §6.5 의 속도 제한에 먼저 걸린다.
 
 ---
 

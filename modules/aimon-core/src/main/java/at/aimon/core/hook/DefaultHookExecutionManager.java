@@ -262,7 +262,7 @@ public class DefaultHookExecutionManager implements HookExecutionManager, AutoCl
 
     /**
      * Whether the call came from model-written code, whose {@link Decision#ASK} is a refusal rather than a prompt: a
-     * script never waits for a person ({@code docs/design/tool/programmatic-tool-calling.md} decision 12, §8.3).
+     * script never waits for a person ({@code docs/design/tool/programmatic-tool-calling.md} decision 12, §7.3).
      */
     private static boolean isCodePath(ToolCallOrigin origin) {
         // The contexts' builders require an origin; null only reaches here from a hand-mocked context.

@@ -16,7 +16,7 @@ import at.aimon.programmatic.testkit.AbstractCodeExecutionEngineContractTest;
 import at.aimon.programmatic.testkit.EnginePrograms;
 import at.aimon.programmatic.testkit.PythonPrograms;
 
-/** The engine contract suite on the shell engine, over a local shell (shell doc §14). */
+/** The engine contract suite on the shell engine, over a local shell (shell doc §15). */
 @DisplayName("ShellCodeExecutionEngine — engine contract suite on LocalShell")
 class ShellCodeEngineContractTest extends AbstractCodeExecutionEngineContractTest {
 

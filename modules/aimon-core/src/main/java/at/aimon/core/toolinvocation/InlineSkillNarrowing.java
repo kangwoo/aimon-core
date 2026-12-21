@@ -16,7 +16,7 @@ import at.aimon.core.tools.ToolContextKeys;
 
 /**
  * How a loop applies its execution's {@link InlineSkillCeiling} at an iteration boundary — the one rule the main loop,
- * a fork and a slash skill's loop share ({@code docs/design/tool/programmatic-tool-calling.md} §7.2, register TC-26).
+ * a fork and a slash skill's loop share ({@code docs/design/tool/tool-call-dispatcher.md} §5.3, register TC-26).
  *
  * <p>
  * Each loop makes one instance per execution, over the dispatcher it would otherwise use for every iteration. While

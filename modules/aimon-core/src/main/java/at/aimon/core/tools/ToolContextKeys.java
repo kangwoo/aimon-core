@@ -393,7 +393,7 @@ public final class ToolContextKeys {
      * Bound once per execution by the loop that runs it — the main loop per turn, starting at the agent's allow-list
      * and programmatic settings; a fork, starting at its effective scope; a slash skill's loop, starting at the skill's
      * effective values. {@code SkillTool} narrows it when it activates an inline skill, and the loop applies the
-     * narrowing from its next iteration ({@code docs/design/tool/programmatic-tool-calling.md} §7.2). Absent — an
+     * narrowing from its next iteration ({@code docs/design/tool/tool-call-dispatcher.md} §5.3). Absent — an
      * embedder calling {@code SkillTool} outside those loops — an inline skill narrows nothing, the behaviour before
      * the key existed.
      *
@@ -562,7 +562,7 @@ public final class ToolContextKeys {
      * context, by a fork on the context it builds for itself, by the agent executor on a slash command's hand-built
      * context and by a routine on a step's context — so a tool that makes calls of its own ({@code ExecuteCode}) can
      * open a {@code TOOL} span for each, under the span the metadata points at
-     * ({@code docs/design/tool/programmatic-tool-calling.md} §12.2). Absent means the run is not traced.
+     * ({@code docs/design/observability/tracing.md} §4.3). Absent means the run is not traced.
      *
      * <p>
      * Write-once, so a {@code ToolContextEnricher} cannot redirect the spans of the calls below it.
@@ -579,7 +579,7 @@ public final class ToolContextKeys {
      * record: content when the deployment turned content capture on, the summary otherwise. One knob for both paths —
      * nested results are results of the same tools, bounded by the same {@link TracePayloadPolicy#truncate}. Absent
      * means summary only, the behaviour before the key existed, so an embedder that binds only {@link #TRACER} sees no
-     * change ({@code docs/design/tool/programmatic-tool-calling.md} §12.2).
+     * change ({@code docs/design/observability/tracing.md} §6.1).
      *
      * <p>
      * Write-once, for the same reason as {@link #TRACER}.

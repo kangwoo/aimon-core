@@ -31,7 +31,7 @@ import at.aimon.core.subagent.SubagentExecutionManager;
 
 /**
  * The two built-in tool declarations programmatic tool calling reads are made, and made where they have to be
- * ({@code docs/design/tool/programmatic-tool-calling.md} §17).
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §16).
  *
  * <ul>
  * <li><b>Decision 15.</b> A tool in {@code at.aimon.core.tools..} whose class graph reaches an LLM client, the LLM call

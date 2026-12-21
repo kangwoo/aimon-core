@@ -25,7 +25,7 @@ import at.aimon.core.tools.bash.BashTool;
 
 /**
  * The offer-context keys for the environment facts {@code ExecuteCode} reads at offer time
- * ({@code docs/design/tool/programmatic-tool-calling.md} §4 (a), §6.2).
+ * ({@code docs/design/tool/programmatic-tool-calling.md} §4, §5.2).
  *
  * <p>
  * {@code at.aimon.core.agent.tool} may not depend on the environment, so the keys live here, with their one reader. A
@@ -47,7 +47,7 @@ public final class CodeOfferKeys {
     public static final OfferKey<Boolean> RUNTIME_FILE_SYSTEM = OfferKey.of("runtimeFileSystem", Boolean.class);
 
     /**
-     * Whether the agent's allow-list and hooks leave {@code Bash} unconstrained (shell doc §4) — the half of
+     * Whether the agent's allow-list and hooks leave {@code Bash} unconstrained (shell doc §3) — the half of
      * {@link OfferFacts#isBashUnconstrained()} that does not need the offer itself; the other half, that {@code Bash}
      * is eligible for the offer, is asked of the offer when the facts are read.
      */

@@ -82,7 +82,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 /**
- * E2E test of the programmatic ceiling across two fork levels (ptc-leftovers-core §1.9): main → {@code Task(outer)} →
+ * E2E test of the programmatic ceiling across two fork levels (tool-call-dispatcher design §5.2): main →
+ * {@code Task(outer)} →
  * {@code Task(inner)} → {@code ExecuteCode}. The middle fork's own effective programmatic settings — its opt-in
  * narrowed by the main agent's — are the ceiling of the fork it spawns, so the grandchild can call from code only
  * what every level above it allowed.

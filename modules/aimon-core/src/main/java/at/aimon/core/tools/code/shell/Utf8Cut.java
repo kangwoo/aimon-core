@@ -3,7 +3,7 @@ package at.aimon.core.tools.code.shell;
 /**
  * Where UTF-8 bytes cut at a byte cap can be decoded without a broken character: a cut at the end may split the last
  * character, and a cut from the front may leave continuation bytes ({@code 0b10xxxxxx}) at the start. Either would
- * decode as U+FFFD ({@code docs/design/tool/programmatic-tool-calling-shell.md} §7).
+ * decode as U+FFFD ({@code docs/design/tool/programmatic-tool-calling-shell.md} §9).
  */
 final class Utf8Cut {
 

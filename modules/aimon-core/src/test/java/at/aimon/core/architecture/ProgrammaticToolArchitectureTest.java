@@ -19,7 +19,7 @@ import at.aimon.core.agent.tool.ToolExecutionManager;
 
 /**
  * The single-entrance rule for programmatic tool calling ({@code docs/design/tool/programmatic-tool-calling.md}
- * decision 3, §17): code in {@code at.aimon.core.tools.code..} reaches a tool only through a
+ * decision 3, §16): code in {@code at.aimon.core.tools.code..} reaches a tool only through a
  * {@code ToolCallDispatcher}, never around the gates, and the engine SPI ({@code at.aimon.core.programmatic}) stays
  * neutral so an engine module depends on it alone.
  *

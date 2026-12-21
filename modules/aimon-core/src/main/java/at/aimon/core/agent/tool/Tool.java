@@ -336,7 +336,7 @@ public interface Tool {
      * something — it calls an LLM or starts a fork (nested work that grows outside the script's limits and budget), it
      * changes the set of tools (which a running script has frozen), or it waits for user input (a script never waits
      * for a person). Which tools code may actually call is decided by the agent's {@code programmatic-tools}
-     * configuration, within this declaration ({@code docs/design/tool/programmatic-tool-calling.md} §7, decision 15).
+     * configuration, within this declaration ({@code docs/design/tool/programmatic-tool-calling.md} §6, decision 15).
      *
      * <p>
      * The default is {@code true}, except for a {@link ConcurrencyBehavior#DEDICATED_THREAD} tool, which is

@@ -67,7 +67,7 @@ public final class JsMarshalling {
 
     /**
      * Like {@link #deepDetach(Value)}, within an explicit budget ({@code docs/design/tool/programmatic-tool-calling.md}
-     * §10.2). The walk carries the budget depth first and checks an array's size against it <em>before</em> allocating
+     * §9.2). The walk carries the budget depth first and checks an array's size against it <em>before</em> allocating
      * anything for it, so {@code new Array(2**31-1)} is refused without a host allocation.
      *
      * @param value

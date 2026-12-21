@@ -59,7 +59,7 @@ import at.aimon.graaljs.GraalJsEngineHolder;
 /**
  * {@code programmatic.enablePython} and {@code programmatic.shellEngineToolScope}: the CLI assembles the Python
  * (shell) {@code ExecuteCode} engine beside the JavaScript one when asked, hands the stack the scope, and closes the
- * engine it owns (programmatic-tool-calling design §16, B.2).
+ * engine it owns (programmatic-tool-calling design §15).
  */
 @DisplayName("AgentSetupFactory — programmatic.enablePython")
 class AgentSetupFactoryShellEngineTest {

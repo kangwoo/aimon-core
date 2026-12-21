@@ -9,8 +9,8 @@
 
 목표는 하나다. 잘못된 입력은 가장 이른 지점(쓰는 시점 또는 `promote` 의 첫 줄)에서 거절하고, 모든 거절은 원인을 말한다.
 
-이름을 구분한다. **격리 브랜치**는 이 문서의 주제이고, **격리 실행**(`ExecutionOptions.isolated`)은 훅 명령을 도는 방식이다. 후자와 계보를 밝힌
-브랜치에서 훅이 도는 기반 환경은 [훅 환경](../hook/hook-environment.md) 에 있다. 러너가 격리를 쓰는 방식(레지스트리 복제 없음, 캐시와의 상호작용,
+이 문서의 주제는 **격리 브랜치**다. 이름이 같은 다른 두 개념(격리 실행, 격리 종류)과의 구분은 [실행 환경](execution-environment.md) 의
+`environment` 동음이의 구분 절에 있다. 계보를 밝힌 브랜치에서 훅이 도는 기반 환경은 [훅 환경](../hook/hook-environment.md) 에 있다. 러너가 격리를 쓰는 방식(레지스트리 복제 없음, 캐시와의 상호작용,
 병합은 명시적)은 [워크플로](../workflow/workflow.md) 가 소유하고, 제공자가 지킬 행은 [실행 환경](execution-environment.md) 의 샌드박스 제공자 계약
 절에 있다.
 
@@ -35,6 +35,8 @@
 | 브랜치 키의 실행 간 공유 | 구조 경로에서만 키를 만든다. §9 | 병합 계약이 키로 브랜치를 다시 짓는다 | run id 또는 논스를 키에 넣기 |
 
 ## 3. `isolate` 의 두 답
+
+지원할 때는 파생 환경을 돌려주고, 지원하지 못할 때의 답이 둘이다 — 빈 값과 던짐.
 
 ```java
 default Optional<ExecutionEnvironment> isolate(String branchKey) { return Optional.empty(); }
@@ -64,7 +66,8 @@ file tool ─► ScopedVirtualFileSystem(prefix=.worktrees/k, shared={.aimon-sta
   근거다.
 - **셸.** `WorkingDirectoryShell` 이 명령에 작업 디렉터리가 없을 때 브랜치 루트를 채운다. 부모의 셸을 쓰므로 `backgroundCommandTimeout` 도 부모의 것이다.
 - **서술자.** 작업 디렉터리는 브랜치 루트의 호스트 경로이고, `notes` 는 파일 도구와 기본 작업 디렉터리만 브랜치에 묶인다고 말한다. 부모가 자기 `.aimon/` 을
-  `notes` 에 적지 않으므로 브랜치도 적지 않는다. 거절 메시지가 경로를 말한다.
+  `notes` 에 적지 않으므로 브랜치도 적지 않는다. 거절 메시지가 경로를 말한다. 격리 종류(`isolation()`)는 부모의 것을 그대로 싣는다 — 브랜치는 부모의
+  셸에서 돌기 때문이다. 그래서 브랜치 안의 `ExecuteCode` 는 부모와 같은 엔진을 고른다(로컬은 `HOST`). 브랜치는 런타임 파일 시스템을 주지 않는다.
 - **격리의 범위.** 파일 도구와 기본 작업 디렉터리뿐이다. 셸 명령의 절대 경로는 디스크 전체에 닿는다. 표준 절대 경로 `{workspace}/a` 는 파일 도구에서는 브랜치의
   `a` 이고, `cat {workspace}/a` 는 표준 파일을 읽는다. 로컬의 한계다.
 - **스테이징.** `stage()` 는 부모와 공유하는 스테이징 영역의 사본을 돌려준다. [스테이징](execution-environment-staging.md) 의 제자리 지름길과 브랜치의 사본 절.
@@ -213,7 +216,6 @@ file tool ─► ScopedVirtualFileSystem(prefix=.worktrees/k, shared={.aimon-sta
 
 - [EE-46](../../backlog/execution-environment-open-items.md): 격리 브랜치 키가 실행 사이에 공유된다(§9). 브랜치 디렉터리 정리 설계가 그 선행 작업이다.
 - [EE-47](../../backlog/execution-environment-open-items.md): 계보를 밝히지 않는 브랜치와 한 키의 두 객체. 한 키의 두 객체는 동일성 비교에 걸리지 않아 `FAIL` 정책에서 그 키의 모든 파일을 충돌로 보고한다.
-- 트리 안에 `WorktreeMerge` 호출자가 없다(§11). 병합은 조립 애플리케이션의 몫이다.
 
 ## 14. 하지 말 것
 

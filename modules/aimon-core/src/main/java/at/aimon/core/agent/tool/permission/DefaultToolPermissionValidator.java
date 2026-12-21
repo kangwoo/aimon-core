@@ -48,12 +48,13 @@ import at.aimon.core.agent.tool.ToolInput;
  * patterns are actually written for name a subject, so anything landing here has a pattern nobody can evaluate, which
  * is a misconfiguration rather than a permission.
  *
- * <h2>What this validator does not cover</h2>
+ * <h2>Skill allowed-tools</h2>
  *
  * <p>
- * {@code SkillPermissionManager} matches a skill's {@code allowed-tools} argument patterns by calling
- * {@link ToolPattern} directly, without passing through here. That path is command-only by construction; see its own
- * documentation.
+ * A skill's {@code allowed-tools} are judged here too. Slash, inline and forked skills run under a ceiling that
+ * intersects the caller's allow-list with the skill's ({@link AllowedTools}), and that list reaches this validator like
+ * any other. {@code SkillPermissionManager} is never constructed and judges nothing (TC-35 in
+ * {@code docs/backlog/tool-contract-open-items.md}).
  *
  * <h2>Usage Examples</h2>
  *

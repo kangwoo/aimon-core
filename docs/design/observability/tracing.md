@@ -40,7 +40,8 @@ Span 트리로 영속화" 하지 못한다 — 특히 **LLM 호출 자체를 관
 ### 1.3 핵심 설계 원칙
 
 - **Fail-safe** — 트레이싱은 어떤 경우에도 에이전트 실행을 깨뜨리지 않는다. 모든 Span 연산은 격리되고
-  실패 시 조용히 drop 한다. 기본값 `Tracer.noop()` 으로 오프 시 제로 오버헤드.
+  실패 시 조용히 drop 한다. 기본값 `Tracer.noop()` 으로 오프 시 제로 오버헤드. 어느 경로가 어떤 장치로 격리되고
+  어디가 아직 직접 부르는지는 §4.5 가 적는다.
 - **비침투 우선 (OCP)** — 데코레이터 + 기존 `EventEmitter`/Hook 경로를 우선하고, 정확한 중첩이
   필요한 곳만 executor 에 최소 주입점을 둔다.
 - **명시적 컨텍스트 전파 (thread-local 금지)** — 병렬 도구 디스패치와 async 스트리밍 때문에
@@ -246,8 +247,9 @@ public interface Tracer {
 
 ### 4.3 SpanContext 전파 — 명시적, thread-local 금지
 
-**이미 존재하는 단일 캐리어 `LlmCallMetadata` 에 SpanContext 를 싣는다.** 새 `ToolContext` 키를 만들지
-않는다 — 전파 스파인(`LLM_CALL_METADATA_KEY`)이 이미 있다 (§2.3).
+**이미 존재하는 단일 캐리어 `LlmCallMetadata` 에 SpanContext 를 싣는다.** SpanContext 를 나르는 새 `ToolContext`
+키는 만들지 않는다 — 전파 스파인(`LLM_CALL_METADATA_KEY`)이 이미 있다 (§2.3). 부모가 아니라 트레이서 객체 · 도구 span
+핸들 · 캡처 정책을 나르는 도구 문맥 키는 따로 있다 — 이 절 끝의 "도구 문맥 키".
 
 ```java
 public final class SpanContext {          // 경량 불변
@@ -301,6 +303,21 @@ executor: effectiveMetadata 빌드 지점에서 root/iteration SpanContext 를 w
 > 없으므로 회전된 태그가 그대로 상속된다. 그래서 `SubagentLlmDefaults` 와 code-behavior 경로는 바뀌지 않았다.
 > 회전 지점이 이 셋인 이유는 D11 이다.
 
+**도구 문맥 키 — 트레이서 · span 핸들 · 캡처 정책.** 부모는 메타데이터가 나른다. 그러나 도구가 자기 아래에 span 을
+열려면(`ExecuteCode` 의 중첩 호출) 트레이서 자체가, 자기 span 에 속성을 달려면 그 span 의 핸들이 필요하다. 이 둘과
+캡처 정책을 `ToolContextKeys` 의 세 키로 나른다(D14).
+
+| 키 | 타입 | write-once | 묶는 곳 · 뜻 |
+|---|---|:--:|---|
+| `TRACER` | `Tracer` | ● | span 을 가리키는 `LLM_CALL_METADATA_KEY` 옆에 묶는다 — 메인 루프의 iteration 문맥, 포크의 iteration 문맥, COMMAND span 이 열린 슬래시 명령 문맥, 루틴 단계 문맥. 없으면 그 실행은 트레이싱되지 않는다. write-once 라 `ToolContextEnricher` 가 아래 호출의 span 을 다른 곳으로 돌릴 수 없다 |
+| `TOOL_SPAN` | `SpanAttributes` | – | TOOL span 을 여는 곳마다 `ToolSpans.contextUnder` 가 회전한 메타데이터와 함께 넣는다. 중첩 호출마다 자기 span 으로 돌려야 하므로 write-once 가 아니다. 트레이싱되지 않는 호출에는 없다 |
+| `TRACE_PAYLOAD_POLICY` | `TracePayloadPolicy` | ● | `TRACER` 와 같은 자리에 그 실행기의 정책으로 묶는다(§6.1) |
+
+`SpanAttributes` 는 `setAttribute` 하나뿐인 인터페이스이고 `Tracer.Span` 이 그것을 확장한다. 도구는 자기 TOOL span 에
+속성을 달 수 있지만 닫거나 오류로 끝내거나 부모를 바꿀 수 없다 — 그것은 span 을 연 루프의 일이다. `ExecuteCode` 가 이
+핸들로 자기 span 에 다는 `ptc.*` 속성은 [프로그래매틱 도구 호출](../tool/programmatic-tool-calling.md) 의 "결과와 관측"
+절이 정한다.
+
 ### 4.4 `TraceSpanStore` / `SpanExporter`
 
 ```java
@@ -328,10 +345,28 @@ public interface SpanExporter {
 
 ### 4.5 Fail-safe
 
-- `Tracer` 의 모든 public 메서드는 내부 try/catch 로 예외를 삼키고 WARN 로그만 남긴다(Hook 격리와 동일
-  원칙).
+- `DefaultTracer` 는 기록 단계(`close()` — 레닥션 · store · exporter)의 실패를 내부 try/catch 로 삼키고 WARN 로그만
+  남긴다(Hook 격리와 동일 원칙). 나머지 span 연산은 값을 채우기만 한다.
 - 레닥터가 throw 하면 `close()` 의 try/catch 가 삼켜 **그 span 만 유실**되고 실행은 안전하다 —
   마스킹 실패 시 원문 저장보다 유실이 보안상 안전한 실패 모드다.
+
+**`Spans` 헬퍼 — 다른 구현의 `Tracer` 와 `Span` 도 실행을 깨지 못하게.** `DefaultTracer` 는 던지지 않지만 `Tracer` 와
+`Tracer.Span` 은 SPI 라 다른 구현은 던질 수 있다. 그래서 span 을 여는 일(`startRootSafely` · `startChildSafely` ·
+`startChildOf` · `enrichSafely`)과 이미 열린 span 에 기록하는 일(`setAttributeSafely` · `setOutputsSafely` · `errorSafely` ·
+`interruptedSafely` · `closeSafely`)을 `tracing.Spans` 의 정적 헬퍼로 감싼다(D13). 던지는 span 이 그것이 기록하는 작업을
+실패시키거나, `finally` 에서 그 작업의 진짜 예외를 가리지 못하게 하기 위해서다.
+
+- 잡는 것은 `RuntimeException` 뿐이다. `Error` 는 통과시킨다.
+- 연산마다 첫 실패만 WARN, 이후는 DEBUG 로 남긴다 — 아주 깨진 트레이서가 호출마다 로그를 채우지 않게.
+- `setAttributeQuietly` 는 DEBUG 만 남기는 변형이다. `TracingLlmClient` 가 LLM span 의 보조 속성(`ttftMs` · `streaming` ·
+  `feature`)에 쓴다.
+
+**지금의 적용 범위.** span 을 여는 일은 모든 계측 지점에서 실패해도 실행을 막지 않는다 — 대부분 위의 시작 헬퍼를 지나고,
+TURN root 는 실행기 자신의 try/catch 가 감싼다. 이미 열린 span 의 기록이 헬퍼를 지나는 곳은 TOOL span 경로(루프의
+`ToolCallTracing` 과 그것이 위임하는 `ToolSpans`, `ExecuteCode` 의 브리지와 속성 기록), 슬래시 스킬 루프의 ITERATION ·
+TOOL span(§5), `TracingLlmClient` 의 보조 속성이다. 메인 · 포크 루프의 ITERATION · TURN span, SUBAGENT · COMMAND · ROUTINE
+span, LLM span 의 본 기록은 아직 `Span` 메서드를 직접 부른다 — [TC-34](../../backlog/tool-contract-open-items.md).
+COMPACTION 은 `CompactionObserver.failSafe` 가 관찰자 단위로 감싼다.
 
 ---
 
@@ -340,10 +375,10 @@ public interface SpanExporter {
 | Span | 소스 | 시작 → 종료 | 비고 |
 |---|---|---|---|
 | **TURN** (root) | `execute()` 진입/`finally` | userMessage → `finalAnswerChars`(내용 캡처 정책이면 `finalAnswer` 도) + `ExecutionMetadata` | `traceId` 발급 지점. 백그라운드 완료 알림을 전달받은 턴이면 `subagent.received.taskIds`, 읽지 못하고 끝났으면 `subagent.received.unreadTaskIds` |
-| **ITERATION** | `executeReActLoop` 의 step try/finally | ReAct step 경계 | iteration 번호 보유. 재진입이면 `loop.transition*`, 직전 꼬리에서 백그라운드 완료 알림을 받았으면 `subagent.received.taskIds` |
+| **ITERATION** | `executeReActLoop` 의 step try/finally. 포크 루프(R3)와 슬래시 스킬 루프(`LlmSkillExecutor`)도 iteration 마다 연다 | ReAct step 경계 | iteration 번호 보유. 재진입이면 `loop.transition*`, 직전 꼬리에서 백그라운드 완료 알림을 받았으면 `subagent.received.taskIds`. 슬래시 스킬 루프의 것은 아래 "슬래시 스킬 루프" |
 | **LLM** | `TracingLlmClient` 데코레이터 | `sendMessage` 진입 → 응답 | **유일한 LLM 캡처 경로**. 프롬프트·토큰·모델·지연 · `stopReason`. 스트리밍이면 `streaming=true` · `ttftMs`. 요청된 취소(토큰이 취소된 `LlmCallCancelledException`)는 `INTERRUPTED` |
-| **TOOL** | 두 executor 의 `executeSingleTool` 얇은 래퍼(`toolinvocation.ToolCallTracing`) | 도구 입력 → 출력 | Event 보다 payload 가 풍부. 도구가 받는 컨텍스트의 metadata 를 TOOL span 으로 회전(R1) |
-| **SUBAGENT** | `DefaultSubagentExecutionManager.runResolvedSubagent` | goal → 결과·completionReason·토큰 합계 | 서브에이전트 실행당 1개. 포크의 ITERATION/TOOL/LLM 은 그 아래(R2·R3). 해석 실패·ceiling 거부도 ERROR span 으로 남는다 |
+| **TOOL** | 세 루프(메인 · 포크 · 슬래시 스킬)의 도구 호출 래퍼(`toolinvocation.ToolCallTracing` — 일반 절반은 `tools.ToolSpans` 에 위임) | 도구 입력 → 출력 | Event 보다 payload 가 풍부. 도구가 받는 컨텍스트의 metadata 를 TOOL span 으로 회전(R1)하고 `TOOL_SPAN` 을 넣는다(§4.3). `tool.path` 가 호출 경로를 말한다 — 루프가 연 span 은 `direct`, `ExecuteCode` 의 프로그램이 낸 중첩 호출은 `code`. 중첩 호출의 span 은 브리지가 `ExecuteCode` 의 TOOL span 아래 열고, 그 `ptc.*` 속성은 [프로그래매틱 도구 호출](../tool/programmatic-tool-calling.md) 의 "결과와 관측" 절이 정한다. 루틴 단계의 TOOL span 은 `tool.path` 대신 `invoker=ROUTINE` 을 단다(ROUTINE 행) |
+| **SUBAGENT** | `DefaultSubagentExecutionManager.runResolvedSubagent` | goal → 결과·completionReason·토큰 합계 | 서브에이전트 실행당 1개. 포크의 ITERATION/TOOL/LLM 은 그 아래(R2·R3). 해석 실패·천장 거부도 ERROR span 으로 남는다 |
 | **COMMAND** | `OrcaAgentExecutor.executeCommand`(`CommandTrace`) | 명령 이름·인자 길이 → 성공 여부·응답 길이 | 슬래시 명령 턴마다 1개, TURN 아래. 명령 도구 컨텍스트의 metadata 를 이 span 으로 회전 — 포크 스킬의 SUBAGENT 가 그 아래 붙는다 |
 | **ROUTINE** (root) | `RoutineExecutor.execute` | taskId·단계 수 → 성공 여부·완료 단계 수 | 예약 루틴 실행(발화)마다 1개. 단계 **시도**마다 `TOOL` 자식(`invoker=ROUTINE`, `stepIndex`, `attempt`)을 열고 그 도구 컨텍스트를 회전 |
 | **COMPACTION** | 컨텍스트 엔진·가드 안의 시도 지점(`agent.compact.CompactionObserver`, 트레이싱 구현은 `toolinvocation.TracingCompactionObserver`) | `trigger`·`strategy`(`in-place`/`view`/`rolling`)·`blockingForced`·`messagesBefore` → `outcome`·`kind`·전후 토큰·`summaryCalls`·`summaryChars` 등 | 압축 **시도**마다 1개. 요약 LLM span(`feature=compaction`)은 그 아래. AUTO 는 런 루트(TURN, 포크는 SUBAGENT) 아래 — 막는 ITERATION 의 앞 형제이고 `iteration=N` 속성, `/compact` 는 COMMAND 아래. 요약이 설치된 뒤 닫으므로 `postTokens` 는 보내는 뷰의 크기. 결과 없이 닫히면(엔진이 throw) ERROR, 신호가 선 채 그 취소 때문에 실패하면(원인에 `LlmCallCancelledException` · `CancelledExecutionException`, 또는 취소된 PreCompact 의 차단) INTERRUPTED — 취소와 겹쳤을 뿐인 다른 실패는 ERROR, PreCompact 차단은 OK(`outcome=blocked`). **압축하지 않은 판단**(NONE·WARN·차단기·잠금 경합·요약할 것 없음·합법 컷 없음)은 span 을 남기지 않는다 |
@@ -353,6 +388,24 @@ public interface SpanExporter {
 resume 하며, `OnStart`/`OnStop` 도 턴 단위로 bracket 된다). 따라서 턴 root span 은 `execute()` 진입에서
 mint 하고 **기존 `try/finally` 에서 close** 한다 — OnStart 차단·에러를 포함한 모든 경로에서 정확히
 닫히며 Hook 에 의존하지 않는다. metadata enrich 도 root mint 직후라 같은 위치에 응집된다.
+
+**슬래시 스킬 루프** — 슬래시 명령이 인라인 스킬을 돌리면 그 루프(`LlmSkillExecutor`)가 호출자 문맥의 메타데이터가
+가리키는 span — 슬래시 명령에서는 COMMAND span — 아래에 자기 span 을 연다. 호출자 문맥에 `TRACER` 와 span 을 가리키는
+메타데이터가 둘 다 있을 때만 열고, 없으면 할당도 하지 않는다.
+
+- LLM 호출 k 마다(0 부터) ITERATION span `iteration#k` 를 연다. 속성은 `iteration`, `invokerType=MAIN_AGENT`,
+  `skill=<이름>`, 그리고 `ptc.unavailable_reason` 이다 — 마지막 것은 그 시점의 제안에서 읽으며 뜻은 PTC 문서의 "결과와
+  관측" 절이 정한다. 그 응답의 도구 호출마다 그 아래 TOOL span(`tool.path=direct`, `skill`)을 연다.
+- 스킬의 도구가 띄운 포크나 `ExecuteCode` 의 중첩 호출은 **그 호출의 TOOL span 아래**에 붙는다 — COMMAND span 아래가
+  아니다. 도구에 주는 문맥이 그 TOOL span 으로 회전되기 때문이다.
+- LLM 호출에는 span 위치만 실은 메타데이터(`Spans.traceCarrier` — 그룹 키 `traceId` 와 예약 태그 둘)를 넘긴다. 이 루프의
+  호출은 귀속 필드 없이 나가므로 사용량 귀속이 바뀌지 않고, 예약 span 태그는 사용량 차원으로 읽히지 않는다(D15). 스킬의
+  `LlmClient` 가 `TracingLlmClient` 일 때 LLM span 이 ITERATION 아래 생긴다 — CLI 와 Spring Boot 스타터는 둘 다 그것을
+  넘긴다. 감싸지 않은 클라이언트면 LLM span 만 빠진다.
+- 최대 반복과 정체는 열린 span 을 오류로 닫는다. 쿼터 검사는 다음 span 을 열기 전에 돌므로, 쿼터에 닿으면 마지막으로 돈
+  직전 iteration 의 span 이 오류로 닫힌다. 루프의 예외도 열린 span 을 오류로 닫고, 모든 출구가 열린 span 을 닫는다.
+- 열린 span 의 기록은 모두 `Spans.*Safely` 를 지난다(§4.5). TOOL span 의 내용 기록은 호출자 문맥의 `TRACE_PAYLOAD_POLICY`
+  를 따른다(§6.1).
 
 ### 5.1 트리 조립 예시 (한 턴)
 
@@ -404,17 +457,32 @@ ROUTINE "routine:<taskId>"             [sessionId=routine:<taskId>]
    └─ SUBAGENT "subagent:reporter" → ITERATION → {LLM, TOOL}
 ```
 
+인라인 스킬의 슬래시 명령은 COMMAND 아래에서 스킬 루프가 돈다(§5 "슬래시 스킬 루프"). 스킬의 `ExecuteCode` 가 낸 중첩
+호출은 그 `ExecuteCode` TOOL span 아래에 붙는다:
+
+```
+TURN "turn:ops-bot"
+└─ COMMAND "command:/review"             (command=review)
+   ├─ ITERATION "iteration#0"            (invokerType=MAIN_AGENT, skill=review)
+   │  ├─ LLM ...
+   │  ├─ TOOL Read         (tool.path=direct, skill=review)
+   │  └─ TOOL ExecuteCode  (tool.path=direct, skill=review, ptc.language=...)
+   │     └─ TOOL Grep      (tool.path=code)
+   └─ ITERATION "iteration#1" └─ LLM ...
+```
+
 **중첩 배선** — `ExecutionScope.activeSpan`(volatile)을 통해 LLM 은 `invokeGatewayOnce` 에서,
 TOOL 은 `executeToolUses` 의 per-iteration `ToolContext` 재구성으로 iteration 아래에 매달린다.
-Span 시작은 `tracing.Spans.startChildSafely` 로 감싸 fail-safe 를 유지한다. 서브에이전트 쪽은 §4.3 의
-R1 ~ R3 이다. 백그라운드 서브에이전트의 SUBAGENT span 은 worker 에서 열리므로 시작 시각에 큐 대기 시간을 포함하지
-않고, 그 대기는 `queuedMs` 속성(pool 에 넘긴 순간 → worker 시작)으로 남는다. 부모(TOOL · ITERATION · TURN)가 이미 닫힌
-뒤 시작할 수 있다 — 부모-자식은 id 로만 이어진다. pool 이 거부한 백그라운드 작업도 `rejected=true` 인 ERROR SUBAGENT
-span 을 남긴다. 포크의 `ExecutionId` 는 `executionId` 속성이다(ReAct 경로만 — 코드 behavior 와 실행 전 실패에는 없다).
-그 완료 알림이 턴 도중에 drain 되면 알림을 처음 읽는 ITERATION 이 `subagent.received.taskIds` 에 task id 를 남겨
-SUBAGENT span 의 `taskId` 와 이어진다. 턴이 그 drain 직후 멈추면 TURN 이 `subagent.received.unreadTaskIds` 에, 부모가 쉬는
-동안 도착해 호출자의 턴 사이 drain 이 새 턴으로 전달한 알림은 그 TURN 이 `subagent.received.taskIds` 에 남긴다(호출자가
-execution attribute `aimon.subagent.received_task_id` 를 실을 때 — CLI 는 싣는다. 백로그 ST-12).
+Span 시작은 `tracing.Spans.startChildSafely` 로 감싸 fail-safe 를 유지한다(열린 span 의 기록이 어디까지 헬퍼를
+지나는지는 §4.5). 서브에이전트 쪽은 §4.3 의 R1 ~ R3 이다. 백그라운드 서브에이전트의 SUBAGENT span 은 worker 에서
+열리므로 시작 시각에 큐 대기 시간을 포함하지 않고, 그 대기는 `queuedMs` 속성(pool 에 넘긴 순간 → worker 시작)으로
+남는다. 부모(TOOL · ITERATION · TURN)가 이미 닫힌 뒤 시작할 수 있다 — 부모-자식은 id 로만 이어진다. pool 이 거부한
+백그라운드 작업도 `rejected=true` 인 ERROR SUBAGENT span 을 남긴다. 포크의 `ExecutionId` 는 `executionId` 속성이다(ReAct
+경로만 — 코드 behavior 와 실행 전 실패에는 없다). 그 완료 알림이 턴 도중에 drain 되면 알림을 처음 읽는 ITERATION 이
+`subagent.received.taskIds` 에 task id 를 남겨 SUBAGENT span 의 `taskId` 와 이어진다. 턴이 그 drain 직후 멈추면 TURN 이
+`subagent.received.unreadTaskIds` 에, 부모가 쉬는 동안 도착해 호출자의 턴 사이 drain 이 새 턴으로 전달한 알림은 그 TURN
+이 `subagent.received.taskIds` 에 남긴다(호출자가 execution attribute `aimon.subagent.received_task_id` 를 실을 때 — CLI
+는 싣는다. 백로그 ST-12).
 
 SUBAGENT span 의 상태는 TURN 과 같은 규칙이다 — 취소는 `INTERRUPTED`, 예산 · iteration 상한 · 쿼터로 멈춘 실행은
 `OK`(이유는 outputs 의 `completionReason`), 그 밖의 실패만 `ERROR`. `tokenUsage` 는 포크 루프가 이미 누적한 합계다.
@@ -422,7 +490,8 @@ SUBAGENT span 의 상태는 TURN 과 같은 규칙이다 — 취소는 `INTERRUP
 ### 5.2 상관키 규약
 
 모든 Span 은 `attributes` 에 `agentRuntimeId`, `iteration`, `invokerType`(MAIN_AGENT/SUBAGENT),
-`principal` 을 태깅한다. **`sessionId` 는 `LlmCallMetadata.traceId` 에서 오고**, **`traceId` 는 턴
+`principal` 을 태깅한다. 슬래시 스킬 루프의 span 은 `invokerType=MAIN_AGENT` 에 `skill` 을 더한다(D15).
+**`sessionId` 는 `LlmCallMetadata.traceId` 에서 오고**, **`traceId` 는 턴
 시작 시 root span id 로 발급**되어 예약 태그 `aimon.trace_id` 로 하위 호출에 전파된다. 한 세션의 N개
 턴은 같은 `sessionId` 아래 N개 trace 로 묶인다.
 
@@ -462,13 +531,20 @@ public final class TracePayloadPolicy {
 ```
 
 캡처 여부와 상한은 **캡처 지점**(요약을 만드는 곳)의 관심사다. 본문에 접근하는 곳은
-`TracingLlmClient.outputsSummary`(LLM 응답), `ToolCallTracing.recordOutcome`(TOOL 결과), `OrcaAgentExecutor` 의 TURN
-입출력(시스템 프롬프트 · 최종 답변), `DefaultSubagentExecutionManager` 의 SUBAGENT 입출력(goal · 최종 답변), 그리고
-COMMAND · ROUTINE 단계 입력이며, 정책은 `TracingLlmClient` 와 실행기 · 매니저 · 루틴 실행기에 주입한다.
-`ToolConcurrencyConfig` 처럼 작은 불변 값 객체로 옵션을 표현하는 기존 패턴과 동형이며, enum 한 단계 + 상한이라 향후 확장(예: `INPUTS_ALSO`)도 열려 있다.
+`TracingLlmClient.outputsSummary`(LLM 응답), `ToolSpans.recordOutcome`(TOOL 결과 — 루프는 `ToolCallTracing` 을 거쳐,
+중첩 호출은 브리지가 부른다), `OrcaAgentExecutor` 의 TURN 입출력(시스템 프롬프트 · 최종 답변),
+`DefaultSubagentExecutionManager` 의 SUBAGENT 입출력(goal · 최종 답변), 그리고 COMMAND · ROUTINE 단계 입력이며, 정책은
+`TracingLlmClient` 와 실행기 · 매니저 · 루틴 실행기에 주입한다. `ToolConcurrencyConfig` 처럼 작은 불변 값 객체로 옵션을
+표현하는 기존 패턴과 동형이며, enum 한 단계 + 상한이라 향후 확장(예: `INPUTS_ALSO`)도 열려 있다.
 
 **요약은 유지한다** — FULL 에서도 `contentChars`/`textChars`/`finalAnswerChars` 같은 요약 필드는 남긴다(절단
 **전** 원본 길이를 알 수 있어 디버깅에 유용). FULL 은 거기에 `content`/`text`/`finalAnswer` 같은 절단본을 **추가**한다.
+
+**도구가 여는 span 의 정책 — `TRACE_PAYLOAD_POLICY`.** 루프가 아니라 도구가 여는 span(`ExecuteCode` 의 중첩 호출)과 호출자의
+문맥을 받아 도는 슬래시 스킬 루프는 실행기의 정책 필드에 닿지 않는다. 그래서 `TRACER` 를 묶는 모든 자리(메인 루프 ·
+슬래시 명령 · 포크 · 루틴)가 그 실행기의 정책을 write-once 키 `TRACE_PAYLOAD_POLICY` 로 함께 묶고(§4.3), 그런 span 을
+기록하는 쪽이 그것을 읽는다. 키가 없으면 요약만이다 — `TRACER` 만 묶는 임베더에게는 아무것도 바뀌지 않는다. 중첩 호출
+전용 정책은 두지 않는다(D16).
 
 ### 6.2 마스킹은 close() 직전 SPI — `SpanRedactor`
 
@@ -519,6 +595,10 @@ Map/List 도 처리한다.
 | D10 | 패키지는 **top-level `at.aimon.core.tracing`** | 트레이싱은 `agent` 뿐 아니라 `llm`(데코레이터)·`subagent`·`knowledge`(retriever)를 가로지른다. `agent.tracing` 하위로 넣으면 의존 방향이 뒤틀린다. `observability` umbrella 는 메트릭 체계가 없는 현재로선 `tracing` 이 더 정확하며, 메트릭이 생기면 `observability.tracing` 승격은 순수 이동 리팩터로 가능하다 |
 | D11 | 서브에이전트 회전은 **세 경계**(도구 컨텍스트 · 매니저 · 포크 iteration)에서만, SUBAGENT span 은 **매니저**에 | 매니저의 `runResolvedSubagent` 는 모든 서브에이전트 실행(포그라운드/백그라운드, ReAct/code behavior, Task/Workflow/포크 스킬)이 지나는 유일한 지점이다. `SubagentStart`/`SubagentStop` Hook 은 metadata 를 받지 못해 부모를 모르고, 회전된 metadata 를 실행에 되돌려줄 수 없으며, start/stop 을 짝짓는 `taskId → Span` 상태가 필요해 기각. 실행기에 SUBAGENT span 을 두면 code behavior 경로와 해석 실패가 빠져 기각. 새 `ToolContextKey` 는 네 sub-execution 진입점을 모두 고쳐야 해 기각 — 기존 키의 값만 TOOL span 으로 바꾼다 |
 | D12 | COMPACTION span 은 **요청에 실린 관찰자**(`CompactionObserver`)가 엔진·가드 **안에서** 연다 | 시작 시각 인자가 없는 `startChild` 로 요약 LLM span 을 그 아래 두려면 span 이 요약 호출 **전**에 열려 있어야 하고, 압축을 시도할지는 엔진 안에서만 정해지며, `postTokens` 는 요약이 설치된 뒤에야 있다 — 셋을 다 만족하는 곳은 엔진 안의 시도 지점뿐이다. 실행기는 `ContextRequest`/`CompactionGuardRequest` 에 관찰자를 싣고, 엔진은 호출자 metadata 를 받아 예약 태그만 회전해 요약 호출에 넘긴다(`DefaultCompactionEngine` 무변경). 실행기가 싣는 호출자 metadata 는 호출 지점(`component`·`parentComponent`·`feature`)을 뺀 나머지 전부다(`LlmCallMetadata.withoutCallSite()`). 기각: ① 게이트 전에 열고 아무 일 없으면 `Span.discard()` — `Tracer` SPI 를 바꾸고 "연 span 은 기록된다" 를 깨며, BLOCK 이 "요약 실패" 인지 "시도 안 함" 인지 모호하고, LLM 을 부르고 WARN 을 답하는 커스텀 엔진은 고아 자식을 남긴다. ② PreCompact/PostCompact 에 `TracingHookAdapter` — `PreCompactContext` 에 span 위치가 없고 Hook 이 회전한 metadata 를 요약 호출에 돌려줄 길이 없으며, AUTO Hook 차단 · 요약 실패에는 PostCompact 가 오지 않아 span 이 닫히지 않고, 두 번 요약 패스는 두 번 오며, 롤링 PRUNE 은 둘 다 오지 않는다. ③ 엔진에 `Tracer` 주입 — 엔진은 agent-scoped 이고 tracer 가 없는 `OrcaAgentRuntimeFactory` 가 만들며, 임베더 엔진은 조용히 빠지고, 실행기의 tracer 는 volatile 이다. ④ `TracingCompactionEngine` 데코레이터 — 설치 전에 닫혀 뷰·롤링의 `postTokens` 가 없고, 두 번 요약은 span 둘, PRUNE 은 0, `getCompactionEngine()` 정체성이 바뀐다. ⑤ 명령 이름이 `compact` 일 때 실행기가 연다 — 이름에 기대고, "압축할 것 없음" 조기 반환에 빈 span 이 남는다 |
+| D13 | 이미 열린 span 의 기록은 **`Spans` 의 정적 헬퍼**로 감싼다 — `RuntimeException` 만 잡고, 연산마다 첫 실패만 WARN | `Tracer.Span` 은 SPI 라 구현이 던질 수 있고, 던지면 기록하던 작업이 실패하거나 `finally` 가 진짜 예외를 가린다. 기각: ① `startChildSafely` 가 fail-safe 데코레이터 span 을 돌려준다 — 모든 지점을 한 번에 덮지만 트레이서가 내주는 span 의 정체성이 바뀌고, `enrich` 는 span 자신의 문맥에 기댄다. ② `Throwable` 을 잡는다 — `Spans` 는 `Error` 를 통과시킨다는 규칙 하나를 지킨다. 지금 적용 범위는 §4.5 |
+| D14 | 도구에게 트레이서는 **도구 문맥 키**(`TRACER`)로, 자기 span 은 **속성만 다는 핸들**(`TOOL_SPAN`, `SpanAttributes`)로 준다 | 기각: 도구 생성 시 트레이서 주입 — 실행기의 트레이서는 조립 뒤에 설정되는 필드이고 도구 제공자는 스택이 그보다 먼저 만든다. 트레이서의 두 번째 진실 원천이 된다. 도구에 `Tracer.Span` 을 그대로 주지 않는 것은 span 을 닫고 끝내는 책임이 연 루프에 있기 때문이다. 부모 전파에는 여전히 새 키를 두지 않는다(§4.3, D11) |
+| D15 | 슬래시 스킬 루프의 span 은 **새 `InvokerType` 없이** `invokerType=MAIN_AGENT` + `skill` 속성으로 구분하고, 그 LLM 호출에는 **span 위치만** 싣는다 | 기각: ① `InvokerType.SKILL` — 사용량 · 트레이스 소비자가 읽는 귀속 enum 이라 모든 분기와 저장된 귀속에 번지는데, 슬래시 스킬은 실제로 메인 턴 안에서 돈다. 구분은 `skill` 속성으로 충분하다. ② LLM 호출에 턴 메타데이터 전체를 넘긴다 — 귀속 필드 없이 나가던 호출의 비용 귀속이 조용히 바뀐다 |
+| D16 | 중첩 호출 span 의 내용 기록은 **실행기 정책 하나**(`TRACE_PAYLOAD_POLICY`)를 따른다 | 내용 기록을 켠 운영자는 같은 도구의 결과를 직접 경로에서 이미 받고, 분량은 같은 `truncate` 로 묶인다. 기각: ① 중첩 호출은 언제나 요약만 — 내용 기록을 켠 배포에서 코드 경로의 호출만 내용이 비어 같은 디버깅이 경로에 따라 끊긴다. ② 중첩 전용 정책 — 요청자 없는 두 번째 설정이다 |
 
 `TracingLlmClient` 를 `tracing.impl` 에 두는 것도 D10 의 따름정리다 — `LlmClient`(llm 도메인 인터페이스)를
 구현하지만 본질이 트레이싱 데코레이터이고 `tracing` SPI 에 의존한다. `OpenAiLlmClient` 가 별도 모듈에
@@ -545,7 +625,8 @@ at.aimon.core.tracing/
 ├── SpanExporter.java         # 외부 반출 SPI
 ├── SpanRedactor.java         # 민감정보 마스킹 SPI
 ├── TracePayloadPolicy.java   # 본문 캡처 정책 값 객체
-├── Spans.java                # fail-safe 자식 시작 · metadata 회전 정적 헬퍼 (세 계측 지점 공용)
+├── SpanAttributes.java       # setAttribute 하나뿐인 span 뷰 — Tracer.Span 이 확장, 도구에 주는 TOOL_SPAN 의 타입
+├── Spans.java                # fail-safe 시작 · metadata 회전 · 열린 span 기록(*Safely, setAttributeQuietly) 정적 헬퍼
 └── impl/
     ├── NoopTracer.java             # 기본값 (제로 오버헤드)
     ├── DefaultTracer.java          # Clock·idGen·redactor 주입, fail-safe close
@@ -553,8 +634,12 @@ at.aimon.core.tracing/
     ├── KeyPatternSpanRedactor.java
     └── TracingLlmClient.java       # LlmClient 데코레이터 → LLM Span
 
+at.aimon.core.tools/
+└── ToolSpans.java                  # TOOL span 의 일반 절반 — tracerOf · currentSpan · openTool · contextUnder · recordOutcome ·
+                                    #   recordFailure, tool.path 상수. ToolContextKeys(TRACER · TOOL_SPAN · TRACE_PAYLOAD_POLICY) 옆
+
 at.aimon.core.toolinvocation/
-├── ToolCallTracing.java            # 두 executor 공용 TOOL span — open · contextUnder(R1) · recordOutcome
+├── ToolCallTracing.java            # 세 루프 공용 TOOL span — open(tool.path=direct) · contextUnder(R1) · recordOutcome, ToolSpans 에 위임
 └── TracingCompactionObserver.java  # 두 executor · /compact 공용 COMPACTION span (D12)
 
 at.aimon.core.agent.compact/        # 트레이싱 의존 없음
@@ -565,6 +650,13 @@ at.aimon.core.agent.compact/        # 트레이싱 의존 없음
 aimon-tracing-otlp/      # SpanExporter → OpenTelemetry OTLP
 aimon-tracing-postgres/  # TraceSpanStore → PostgreSQL
 ```
+
+도구 span 헬퍼 `ToolSpans` 는 `at.aimon.core.tools` 에 둔다. `ToolContextKeys` 가 `Tracer` · `SpanAttributes` 를 이름으로
+갖기 때문에 `tracing` 에 두면 `tools ↔ tracing` 순환이 생기고, `agent.tool` 에 두면 `agent → tools` 의존이 필요하다.
+`ToolCallTracing` 에 남기지 못하는 것은 `ExecuteCode` 의 패키지(`tools.code`)가 `toolinvocation` 에 의존할 수 없어서다.
+`tools` 는 브리지(`tools.code`)와 루프 쪽 `ToolCallTracing`(`toolinvocation`)이 모두 의존할 수 있는 자리다. 중첩 호출에
+고유한 반쪽(중첩 span 열기, 거절 span, `ptc.*` 속성)은 `tools.code.CodeSpanAttributes` 의 패키지 전용 객체에 둔다 — PTC 의
+몫이다.
 
 ### 8.1 배선
 
@@ -585,7 +677,8 @@ CLI 는 `cli.tracing: true` 일 때 store + tracer + `TracingLlmClient` 를 배�
   `SpanRedactor.noop()` + `SpanExporter.noop()`. 아무것도 주입하지 않으면 실행은 무회귀다.
 - 이벤트 리스너 미등록 시 `EventEmitter.isEmpty()` 가드로 발행 비용이 0 이다.
 - `LlmCallMetadata` / `ToolContextKeys` **시그니처 무변경** — 예약 태그·`traceId`·`withDefaults` 를
-  있는 그대로 활용하므로 기존 호출부와 서브에이전트 전파에 영향이 없다.
+  있는 그대로 활용하므로 기존 호출부와 서브에이전트 전파에 영향이 없다. `ToolContextKeys` 에 더한 트레이싱 키 셋(§4.3)은
+  없으면 "트레이싱 없음" · "요약만" 이라, 묶지 않는 임베더에게는 아무것도 바뀌지 않는다.
 - `DefaultTracer` / `TracingLlmClient` 는 기존 생성자를 보존하고 오버로드를 추가했다.
 
 ---

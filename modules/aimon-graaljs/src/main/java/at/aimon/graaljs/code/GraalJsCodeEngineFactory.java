@@ -6,7 +6,7 @@ import at.aimon.core.programmatic.CodeExecutionEngineFactory;
 /**
  * The {@code ServiceLoader} entry of the GraalJS engine: assembly that only sees {@code at.aimon.core.programmatic}
  * ({@code aimon-bootstrap}, the Spring Boot starter) finds the JavaScript engine through it when {@code aimon-graaljs}
- * is on the class path ({@code docs/design/tool/programmatic-tool-calling.md} §5.2).
+ * is on the class path ({@code docs/design/tool/programmatic-tool-calling.md} §8.3).
  */
 public final class GraalJsCodeEngineFactory implements CodeExecutionEngineFactory {
 

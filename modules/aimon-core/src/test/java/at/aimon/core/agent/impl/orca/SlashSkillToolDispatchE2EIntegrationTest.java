@@ -154,7 +154,7 @@ class SlashSkillToolDispatchE2EIntegrationTest {
     }
 
     @Test
-    @DisplayName("tool-call-dispatcher §7: a skill's call reaches all three hooks as a SKILL call; a turn's own as DIRECT")
+    @DisplayName("tool-call-dispatcher §4.4: a skill's call reaches all three hooks as a SKILL call; a turn's own as DIRECT")
     void hooksSeeTheCallsOrigin() {
         final List<ToolCallOrigin> permissionSaw = new ArrayList<>();
         final List<ToolCallOrigin> preToolSaw = new ArrayList<>();
