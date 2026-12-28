@@ -34,12 +34,12 @@ mapstruct = "1.6.3"
 
 # Database
 postgresql = "42.7.15"
-h2 = "2.5.252"
+h2 = "2.6.260"
 hikari = "7.1.0"
 mongodb = "5.17.0"
 
 # Cloud & Storage
-aws-sdk = "2.61.3"
+aws-sdk = "2.61.7"
 
 # Testing
 # Test classpaths against shipped versions (#99). #91's bar: a module's tests run against the versions the module
@@ -214,7 +214,7 @@ jtokkit = "1.1.0"
 graaljs = "25.5.5.0.3"
 
 # Search
-opensearch = "3.11.0"
+opensearch = "3.11.1"
 # opensearch-java 3.11.0 links org.reactivestreams.Publisher from OpenSearchClient and from the
 # ApacheHttpClient5Transport build path (the new streaming bulk API) but its POM does not declare
 # reactive-streams, so without this the transport fails to build with NoClassDefFoundError (measured
